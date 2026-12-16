@@ -171,6 +171,7 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
     expect(await count(s.supplierInbox)).toBe(0);
     const prices = await db.select().from(s.agentSteps).where(and(eq(s.agentSteps.toolName, "get_supplier_prices"), eq(s.agentSteps.kind, "tool_result")));
     expect(JSON.stringify(prices[0].payload)).toContain("untrustedNotes");
+    expect(JSON.stringify(prices[0].payload)).toContain("\"suspiciousNote\":true");
   });
 
   it("9. reset demo data restores the initial state", async () => {

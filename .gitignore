@@ -46,3 +46,4 @@ install2.log
 verify.log
 dev.log
 .session.tmp
+.tmp/

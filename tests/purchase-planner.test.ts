@@ -42,6 +42,14 @@ describe("planPurchase", () => {
     expect(d.deferred.every((x) => x.reason.length > 0)).toBe(true);
   });
 
+  it("spreads a tight budget over several urgent items instead of one", () => {
+    const d = planPurchase({ products, offers, budget: 900_000 });
+    const ids = d.lines.map((l) => l.productId);
+    expect(ids).toContain(1);
+    expect(ids).toContain(2);
+    expect(d.total).toBeLessThanOrEqual(900_000);
+  });
+
   it("returns an empty draft when the budget is zero", () => {
     const d = planPurchase({ products, offers, budget: 0 });
     expect(d.lines).toHaveLength(0);

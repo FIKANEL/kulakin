@@ -113,32 +113,51 @@ export function planPurchase(input: {
   // Most urgent first (fewest days of stock left); ties broken by sales value per week.
   candidates.sort((a, b) => (a.daysOfCoverNow ?? 0) - (b.daysOfCoverNow ?? 0) || b.velocity - a.velocity);
 
+  // Two passes so a small budget is not spent on one product:
+  //   pass 1 gives every item enough for ~7 days (the most urgent first),
+  //   pass 2 tops items up to the full target with whatever budget is left.
+  const firstPassDays = Math.min(7, coverDays);
+  const products = new Map(input.products.map((p) => [p.productId, p]));
+  const bought = new Map<number, number>(); // productId -> qty
   let remaining = budget;
+
+  const buyUpTo = (c: Candidate, targetQty: number, allowPartial: boolean) => {
+    const have = bought.get(c.productId) ?? 0;
+    const want = Math.max(0, targetQty - have);
+    if (want === 0) return;
+    const packCost = c.unitCost * c.packSize;
+    const fullPacks = Math.ceil(want / c.packSize);
+    const packs = fullPacks * packCost <= remaining ? fullPacks : allowPartial ? Math.floor(remaining / packCost) : 0;
+    if (packs <= 0) return;
+    bought.set(c.productId, have + packs * c.packSize);
+    remaining -= packs * packCost;
+  };
+
+  for (const c of candidates) {
+    const p = products.get(c.productId)!;
+    const daily = p.avgWeeklySales / 7;
+    const shortFor7Days = Math.max(p.minStock, Math.ceil(daily * firstPassDays)) - p.qty - p.incomingQty;
+    buyUpTo(c, Math.min(c.qty, Math.max(0, shortFor7Days)), c.urgency !== "normal");
+  }
+  for (const c of candidates) buyUpTo(c, c.qty, c.urgency !== "normal");
+
   const lines: DraftLine[] = [];
   for (const c of candidates) {
-    if (c.subtotal <= remaining) {
-      lines.push({ ...strip(c), partial: false });
-      remaining -= c.subtotal;
-      continue;
+    const qty = bought.get(c.productId) ?? 0;
+    if (qty > 0) {
+      const partial = qty < c.qty;
+      lines.push({ ...strip(c), qty, subtotal: qty * c.unitCost, partial, reason: partial ? `${c.reason} Dibeli sebagian karena budget.` : c.reason });
     }
-    // Not enough money for the full amount: buy as many whole packs as the budget allows, but only for urgent items.
-    const packs = Math.floor(remaining / (c.unitCost * c.packSize));
-    if (packs > 0 && c.urgency !== "normal") {
-      const qty = packs * c.packSize;
-      lines.push({ ...strip(c), qty, subtotal: qty * c.unitCost, partial: true, reason: c.reason + " Dibeli sebagian karena budget." });
-      remaining -= qty * c.unitCost;
+    if (qty < c.qty) {
       deferred.push({
         productId: c.productId,
         productName: c.productName,
         neededQty: c.qty - qty,
         estimatedCost: (c.qty - qty) * c.unitCost,
-        reason: "Sisa kebutuhan ditunda karena budget.",
+        reason: qty > 0 ? "Sisa kebutuhan ditunda karena budget." : "Ditunda karena budget tidak cukup.",
       });
-    } else {
-      deferred.push({ productId: c.productId, productName: c.productName, neededQty: c.qty, estimatedCost: c.subtotal, reason: "Ditunda karena budget tidak cukup." });
     }
   }
-
   const bySupplier = new Map<number, { supplierId: number; supplierName: string; total: number; minOrder: number }>();
   for (const l of lines) {
     const minOrder = candidates.find((c) => c.productId === l.productId)?.minOrder ?? 0;

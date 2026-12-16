@@ -1,6 +1,7 @@
 // Picks the LLM provider from env and adds retry + fallback.
 // Why here: one place decides which model runs, so a quota problem on the day of the final
 // is fixed by changing env vars (allowed after code freeze), not code.
+import { ThinkingLevel } from "@google/genai";
 import { createGeminiProvider } from "./gemini";
 import { LlmError, type LlmProvider } from "./types";
 
@@ -37,9 +38,13 @@ export function getProvider(): LlmProvider {
   if (override) return override;
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new LlmError("GEMINI_API_KEY belum diisi di environment.", false);
-  const primary = createGeminiProvider(key, process.env.GEMINI_MODEL || "gemini-3.5-flash");
-  const fbModel = process.env.GEMINI_FALLBACK_MODEL;
-  const fallback = fbModel ? createGeminiProvider(process.env.GEMINI_FALLBACK_API_KEY || key, fbModel) : null;
+  // Flash-Lite is the default: measured ~1.5-3 s per turn vs 25-75 s for Flash on the free tier,
+  // and the agent does not need a big model because all numbers come from the deterministic planner.
+  const level = (process.env.GEMINI_THINKING_LEVEL || "LOW") as ThinkingLevel;
+  const thinking = level === ("NONE" as ThinkingLevel) ? undefined : level;
+  const primary = createGeminiProvider(key, process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", thinking);
+  const fbModel = process.env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite";
+  const fallback = createGeminiProvider(process.env.GEMINI_FALLBACK_API_KEY || key, fbModel, thinking);
   return withRetry(primary, fallback);
 }
 

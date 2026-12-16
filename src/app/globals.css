@@ -39,3 +39,8 @@ body {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
+
+/* Grid children default to min-width:auto, which lets wide content (tables, code) stretch the page on phones. */
+.grid > * {
+  min-width: 0;
+}

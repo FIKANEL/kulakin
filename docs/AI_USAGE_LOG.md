@@ -5,3 +5,7 @@ Deklarasi pemakaian AI selama pengembangan (untuk Surat Orisinalitas & pitch dec
 | Tanggal | Alat | Dipakai untuk |
 |---|---|---|
 | 2026-12-17 | Claude (Anthropic) | Review rencana lomba, keputusan Tahap 0, scaffold repo, penulisan SCOPE.md, CI, struktur docs |
+| 2026-12-17 | Claude (Anthropic) | Menulis kode Tahap 1–3 (skema DB, seed, halaman, loop agen, approval gate, mock supplier, UI Asisten), test otomatis, dokumentasi (README, ARCHITECTURE, AGENT_FLOW, LLM_EVAL, SUBMISSION_KIT), riset sumber data latar belakang, benchmark model Gemini |
+| 2026-12-17 | Google Gemini (dalam produk) | Model yang menjalankan agen Kulakin (bagian dari produk, bukan alat pengembangan) |
+
+Catatan untuk tim: sebelum final, pastikan setiap anggota bisa menjelaskan `src/lib/agent/runner.ts`, `approvals.ts`, `tools.ts`, dan `purchase-planner.ts` (penguasaan teknis dinilai 25%).

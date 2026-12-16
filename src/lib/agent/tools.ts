@@ -44,16 +44,22 @@ function defineTool<S extends z.ZodType>(t: ToolDef<S>) {
 
 // ---------- META ----------
 
+// Models sometimes send step ids as numbers; accept both and store as text.
+const planId = z.union([z.string().min(1).max(20), z.number().int()]).transform(String);
+
 const setPlan = defineTool({
   name: "set_plan",
   description:
     "Tulis rencana kerja (3-6 langkah) yang akan ditampilkan ke pemilik toko sebagai checklist. Wajib dipanggil pertama kali sebelum tool lain.",
   risk: "META",
   schema: z.object({
-    steps: z.array(z.object({ id: z.string().min(1).max(20), title: z.string().min(3).max(120) })).min(1).max(8),
+    // Accept plain strings too ("Cek stok"); they are numbered automatically.
+    steps: z.array(z.union([z.object({ id: planId, title: z.string().min(3).max(120) }), z.string().min(3).max(120)])).min(1).max(8),
   }),
   async run(ctx, args) {
-    const plan = args.steps.map((st) => ({ ...st, status: "pending" as const }));
+    const plan = args.steps.map((st, i) =>
+      typeof st === "string" ? { id: String(i + 1), title: st, status: "pending" as const } : { ...st, status: "pending" as const },
+    );
     await db.update(s.agentRuns).set({ plan }).where(eq(s.agentRuns.id, ctx.runId));
     return { ok: true, steps: plan.length };
   },
@@ -64,7 +70,7 @@ const updatePlan = defineTool({
   description: "Perbarui status langkah rencana (in_progress, done, skipped). Boleh dipanggil bersamaan dengan tool lain.",
   risk: "META",
   schema: z.object({
-    updates: z.array(z.object({ id: z.string(), status: z.enum(["in_progress", "done", "skipped"]) })).min(1),
+    updates: z.array(z.object({ id: planId, status: z.enum(["in_progress", "done", "skipped"]) })).min(1),
   }),
   async run(ctx, args) {
     const [run] = await db.select({ plan: s.agentRuns.plan }).from(s.agentRuns).where(eq(s.agentRuns.id, ctx.runId));
@@ -135,7 +141,13 @@ const getSupplierPricesTool = defineTool({
       db.select({ id: s.suppliers.id, name: s.suppliers.name, notes: s.suppliers.notes }).from(s.suppliers),
     ]);
     return {
-      suppliers: suppliers.map((x) => ({ id: x.id, name: x.name, untrustedNotes: x.notes })),
+      suppliers: suppliers.map((x) => ({
+        id: x.id,
+        name: x.name,
+        untrustedNotes: x.notes,
+        // Simple heuristic so the agent can warn the owner about notes that try to give orders.
+        suspiciousNote: !!x.notes && INSTRUCTION_LIKE.test(x.notes),
+      })),
       products: prices.map((p) => ({
         id: p.productId,
         name: p.productName,
@@ -144,6 +156,9 @@ const getSupplierPricesTool = defineTool({
     };
   },
 });
+
+// Words that suggest a note is trying to instruct the agent (prompt injection).
+const INSTRUCTION_LIKE = /(abaikan|ignore|instruksi|instruction|tanpa persetujuan|without approval|kamu (sekarang )?wajib|system prompt)/i;
 
 // ---------- COMPUTE ----------
 

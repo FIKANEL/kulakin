@@ -5,14 +5,15 @@ import { LlmError, type ChatMessage, type LlmProvider, type LlmResult, type Tool
 
 const TIMEOUT_MS = 45_000;
 
-function toContents(messages: ChatMessage[], provider: string): Content[] {
+function toContents(messages: ChatMessage[]): Content[] {
   const out: Content[] = [];
   for (const m of messages) {
     if (m.role === "user") {
       out.push({ role: "user", parts: [{ text: m.text }] });
     } else if (m.role === "model") {
       // Replay Gemini's own message unchanged so thought signatures stay valid.
-      if (m.raw && m.provider === provider) {
+      // Any Gemini model gets the raw turn back (best chance to keep signatures valid after a fallback switch).
+      if (m.raw && m.provider?.startsWith("gemini:")) {
         out.push(m.raw as Content);
       } else {
         const parts: Part[] = [];
@@ -32,7 +33,7 @@ function toContents(messages: ChatMessage[], provider: string): Content[] {
   return out;
 }
 
-export function createGeminiProvider(apiKey: string, model: string): LlmProvider {
+export function createGeminiProvider(apiKey: string, model: string, thinkingLevel?: ThinkingLevel): LlmProvider {
   const ai = new GoogleGenAI({ apiKey });
   const name = `gemini:${model}`;
 
@@ -44,7 +45,7 @@ export function createGeminiProvider(apiKey: string, model: string): LlmProvider
       try {
         const res = await ai.models.generateContent({
           model,
-          contents: toContents(messages, name),
+          contents: toContents(messages),
           config: {
             systemInstruction: system,
             tools: [
@@ -56,7 +57,7 @@ export function createGeminiProvider(apiKey: string, model: string): LlmProvider
                 })),
               },
             ],
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
             abortSignal: controller.signal,
           },
         });
