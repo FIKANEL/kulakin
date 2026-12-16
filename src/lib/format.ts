@@ -1,0 +1,35 @@
+// Formatting helpers. All user-facing money is Rupiah, all times are WIB (Asia/Jakarta).
+
+export function rupiah(n: number): string {
+  return "Rp " + Math.round(n).toLocaleString("id-ID");
+}
+
+// Today's date in WIB as YYYY-MM-DD.
+export function todayWib(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+}
+
+export function addDays(isoDate: string, days: number): string {
+  const d = new Date(isoDate + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export function formatWib(date: Date | string): string {
+  return (
+    new Intl.DateTimeFormat("id-ID", {
+      timeZone: "Asia/Jakarta",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(date)) + " WIB"
+  );
+}
+
+export function formatDateId(isoDate: string): string {
+  return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "UTC" }).format(
+    new Date(isoDate + "T00:00:00Z"),
+  );
+}
