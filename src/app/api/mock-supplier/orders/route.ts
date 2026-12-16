@@ -1,0 +1,42 @@
+// MOCK supplier API (for the demo only): receives purchase orders by webhook.
+// - Verifies an HMAC signature so random visitors cannot post orders.
+// - Honors Idempotency-Key: the same key always returns the same supplier reference (no duplicate orders).
+// - Can simulate an outage (Supplier page switch) to demonstrate error handling.
+import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import * as s from "@/db/schema";
+import { signWebhook } from "@/lib/agent/tools";
+
+export async function POST(req: Request) {
+  const raw = await req.text();
+  if (req.headers.get("x-signature") !== signWebhook(raw)) {
+    return NextResponse.json({ error: "Tanda tangan webhook tidak valid" }, { status: 401 });
+  }
+  const key = req.headers.get("idempotency-key");
+  if (!key) return NextResponse.json({ error: "Idempotency-Key wajib" }, { status: 400 });
+
+  const body = JSON.parse(raw) as { supplier_id: number; po_number: string; total: number };
+  const [supplier] = await db.select().from(s.suppliers).where(eq(s.suppliers.id, body.supplier_id));
+  if (!supplier) return NextResponse.json({ error: "Supplier tidak dikenal" }, { status: 404 });
+
+  const [existing] = await db.select().from(s.supplierInbox).where(eq(s.supplierInbox.idempotencyKey, key));
+  if (existing) return NextResponse.json({ accepted: true, supplier_ref: existing.supplierRef, duplicate: true });
+
+  if (supplier.simulateFailure) {
+    await new Promise((r) => setTimeout(r, 1200));
+    return NextResponse.json({ error: `Server ${supplier.name} sedang gangguan (simulasi)` }, { status: 503 });
+  }
+
+  const ref = `${supplier.name.split(" ").map((w) => w[0]).join("").toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+  const inserted = await db
+    .insert(s.supplierInbox)
+    .values({ supplierId: supplier.id, idempotencyKey: key, payload: body, supplierRef: ref })
+    .onConflictDoNothing()
+    .returning();
+  if (!inserted.length) {
+    const [again] = await db.select().from(s.supplierInbox).where(eq(s.supplierInbox.idempotencyKey, key));
+    return NextResponse.json({ accepted: true, supplier_ref: again.supplierRef, duplicate: true });
+  }
+  return NextResponse.json({ accepted: true, supplier_ref: ref, estimated_delivery_days: supplier.leadTimeDays });
+}

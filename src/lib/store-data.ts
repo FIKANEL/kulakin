@@ -16,6 +16,7 @@ export type InventoryRow = {
   unit: string;
   sellPrice: number;
   qty: number;
+  incomingQty: number; // ordered in the last 7 days, not yet arrived
   minStock: number;
   avgWeeklySales: number; // average of the last 4 weeks
   daysOfCover: number | null; // how many days current stock lasts; null = no recent sales
@@ -43,6 +44,8 @@ export async function getInventory(storeId: number): Promise<InventoryRow[]> {
       qty: s.inventory.qty,
       sold4w: sql<number>`coalesce((select sum(${s.sales.qty}) from ${s.sales}
         where ${s.sales.productId} = ${s.products.id} and ${s.sales.day} >= ${since}), 0)::int`,
+      incoming: sql<number>`coalesce((select sum(pi.qty) from ${s.poItems} pi join ${s.purchaseOrders} po on po.id = pi.po_id
+        where pi.product_id = ${s.products.id} and po.status = 'sent' and po.created_at > now() - interval '7 days'), 0)::int`,
     })
     .from(s.products)
     .innerJoin(s.inventory, eq(s.inventory.productId, s.products.id))
@@ -61,6 +64,7 @@ export async function getInventory(storeId: number): Promise<InventoryRow[]> {
       unit: r.unit,
       sellPrice: r.sellPrice,
       qty: r.qty,
+      incomingQty: r.incoming,
       minStock: r.minStock,
       avgWeeklySales,
       daysOfCover,

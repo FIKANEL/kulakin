@@ -8,9 +8,26 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kulakin
+          POSTGRES_PASSWORD: kulakin
+          POSTGRES_DB: kulakin_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kulakin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://kulakin:kulakin@localhost:5432/kulakin_test
+      TEST_DATABASE_URL: postgres://kulakin:kulakin@localhost:5432/kulakin_test
+      AUTH_SECRET: ci-only-secret-not-used-anywhere-else
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -19,4 +36,3 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-

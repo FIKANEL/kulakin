@@ -122,6 +122,7 @@ export const agentRuns = pgTable("agent_runs", {
   status: text("status").notNull(),
   plan: jsonb("plan").$type<PlanStep[]>().notNull().default([]),
   stepCount: integer("step_count").notNull().default(0),
+  tokenCount: integer("token_count").notNull().default(0), // input+output tokens, capped per run
   finalMessage: text("final_message"),
   errorMessage: text("error_message"),
   lockedUntil: timestamp("locked_until", { withTimezone: true }), // prevents two requests advancing the same run

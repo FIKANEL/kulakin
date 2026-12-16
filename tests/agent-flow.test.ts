@@ -1,0 +1,191 @@
+// End-to-end tests of the agent flow against a real PostgreSQL test database.
+// The LLM is replaced by a scripted provider so results are deterministic; everything else is real:
+// tool registry, approval gate, idempotency, HTTP webhook to the mock supplier, audit log.
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { and, eq, sql } from "drizzle-orm";
+import { driveRun, restockScript, scriptedProvider, startMockSupplierServer } from "./helpers";
+
+const hasDb = !!process.env.DATABASE_URL;
+
+describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
+  const { db } = await import("@/db");
+  const s = await import("@/db/schema");
+  const { migrate } = await import("drizzle-orm/postgres-js/migrator");
+  const { seedDemoData } = await import("@/db/seed");
+  const { setProviderForTests } = await import("@/lib/llm");
+  const { createRun } = await import("@/lib/agent/runner");
+  const { decideAction } = await import("@/lib/agent/approvals");
+
+  let server: Awaited<ReturnType<typeof startMockSupplierServer>>;
+  let ids: { userId: number; storeId: number };
+
+  beforeAll(async () => {
+    await migrate(db, { migrationsFolder: "drizzle" });
+    server = await startMockSupplierServer();
+  });
+  afterAll(async () => {
+    setProviderForTests(null);
+    await server.close();
+  });
+  beforeEach(async () => {
+    ids = await seedDemoData(db);
+  });
+
+  async function startRestock(budget: number) {
+    setProviderForTests(scriptedProvider(restockScript(budget)));
+    const run = await createRun({ ...ids, goal: `Siapkan belanja stok minggu ini, budget Rp ${budget}` });
+    const stopped = await driveRun(run.id, server.baseUrl);
+    const [req] = await db.select().from(s.actionRequests).where(eq(s.actionRequests.runId, run.id));
+    return { run, stopped, req };
+  }
+
+  const count = async (table: typeof s.purchaseOrders | typeof s.expenses | typeof s.supplierInbox) =>
+    (await db.select({ n: sql<number>`count(*)::int` }).from(table))[0].n;
+
+  it("1. approved restock: PO sent via webhook, expense recorded, run completed", async () => {
+    const { run, stopped, req } = await startRestock(1_500_000);
+    expect(stopped.status).toBe("awaiting_approval");
+    expect(req.status).toBe("pending");
+    expect(req.impactRupiah).toBeGreaterThan(0);
+    expect(req.impactRupiah).toBeLessThanOrEqual(1_500_000);
+    expect(await count(s.purchaseOrders)).toBe(0); // nothing sent before approval
+
+    const r = await decideAction(req.id, ids.userId, ids.storeId, { decision: "approve" }, server.baseUrl);
+    expect(r.ok).toBe(true);
+    const done = await driveRun(run.id, server.baseUrl);
+    expect(done.status).toBe("completed");
+
+    const pos = await db.select().from(s.purchaseOrders);
+    expect(pos.length).toBeGreaterThan(0);
+    expect(pos.every((p) => p.status === "sent" && p.supplierRef && p.actionRequestId === req.id)).toBe(true);
+    const [{ total }] = await db.select({ total: sql<number>`sum(amount)::int` }).from(s.expenses);
+    expect(total).toBe(req.impactRupiah);
+    expect(await count(s.supplierInbox)).toBe(pos.length);
+
+    const [plan] = await db.select({ plan: s.agentRuns.plan }).from(s.agentRuns).where(eq(s.agentRuns.id, run.id));
+    expect(plan.plan.length).toBe(5);
+  });
+
+  it("2. small budget: stays within budget and prioritises the most critical items", async () => {
+    const { req } = await startRestock(400_000);
+    expect(req.impactRupiah).toBeLessThanOrEqual(400_000);
+    const steps = await db.select().from(s.agentSteps).where(and(eq(s.agentSteps.toolName, "draft_purchase_order"), eq(s.agentSteps.kind, "tool_result")));
+    const draft = (steps[0].payload as { output: { deferred: unknown[]; lines: { urgency: string }[] } }).output;
+    expect(draft.deferred.length).toBeGreaterThan(0);
+    expect(draft.lines[0].urgency).toBe("kritis");
+  });
+
+  it("3. rejected PO: nothing executed, rejection in audit log", async () => {
+    const { run, req } = await startRestock(1_500_000);
+    await decideAction(req.id, ids.userId, ids.storeId, { decision: "reject", note: "hemat dulu" }, server.baseUrl);
+    const done = await driveRun(run.id, server.baseUrl);
+    expect(done.status).toBe("completed");
+    expect(await count(s.purchaseOrders)).toBe(0);
+    expect(await count(s.expenses)).toBe(0);
+    expect(await count(s.supplierInbox)).toBe(0);
+    const audit = await db.select().from(s.auditLog).where(eq(s.auditLog.action, "action_rejected"));
+    expect(audit).toHaveLength(1);
+  });
+
+  it("4. edited quantities: the edited version is what gets sent", async () => {
+    const { req } = await startRestock(1_500_000);
+    const items = (req.args as { items: { product_id: number; supplier_id: number; qty: number }[] }).items;
+    const edited = items.map((it, i) => (i === 0 ? { ...it, qty: it.qty + 6 } : it));
+    await decideAction(req.id, ids.userId, ids.storeId, { decision: "approve", editedItems: edited }, server.baseUrl);
+    const [first] = await db.select().from(s.poItems).where(eq(s.poItems.productId, items[0].product_id));
+    expect(first.qty).toBe(items[0].qty + 6);
+    const audit = await db.select().from(s.auditLog).where(eq(s.auditLog.action, "action_approved_with_edits"));
+    expect(audit).toHaveLength(1);
+  });
+
+  it("5. supplier outage: failure reported clearly, no crash, no expense for failed PO, retry works", async () => {
+    await db.update(s.suppliers).set({ simulateFailure: true });
+    const { run, req } = await startRestock(1_500_000);
+    await decideAction(req.id, ids.userId, ids.storeId, { decision: "approve" }, server.baseUrl);
+    const [after] = await db.select().from(s.actionRequests).where(eq(s.actionRequests.id, req.id));
+    expect(after.status).toBe("failed");
+    expect((after.result as { message: string }).message).toMatch(/gagal/);
+    expect(await count(s.expenses)).toBe(0);
+    const done = await driveRun(run.id, server.baseUrl);
+    expect(done.status).toBe("completed"); // the agent reported, did not crash
+
+    // Retry after the supplier recovers.
+    await db.update(s.suppliers).set({ simulateFailure: false });
+    const second = await startRestock(1_500_000);
+    await decideAction(second.req.id, ids.userId, ids.storeId, { decision: "approve" }, server.baseUrl);
+    const sent = await db.select().from(s.purchaseOrders).where(eq(s.purchaseOrders.status, "sent"));
+    expect(sent.length).toBeGreaterThan(0);
+  });
+
+  it("6. double click on approve: PO sent exactly once", async () => {
+    const { req } = await startRestock(1_500_000);
+    const [a, b] = await Promise.all([
+      decideAction(req.id, ids.userId, ids.storeId, { decision: "approve" }, server.baseUrl),
+      decideAction(req.id, ids.userId, ids.storeId, { decision: "approve" }, server.baseUrl),
+    ]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+    const supplierCount = new Set((req.args as { items: { supplier_id: number }[] }).items.map((i) => i.supplier_id)).size;
+    expect(await count(s.purchaseOrders)).toBe(supplierCount);
+    expect(await count(s.supplierInbox)).toBe(supplierCount);
+  });
+
+  it("6b. mock supplier is idempotent and rejects unsigned webhooks", async () => {
+    const { signWebhook } = await import("@/lib/agent/tools");
+    const body = JSON.stringify({ supplier_id: 1, po_number: "PO-TEST", items: [], total: 1000 });
+    const send = (sig: string) =>
+      fetch(`${server.baseUrl}/api/mock-supplier/orders`, { method: "POST", headers: { "idempotency-key": "k1", "x-signature": sig, "content-type": "application/json" }, body });
+    expect((await send("bad")).status).toBe(401);
+    const r1 = await (await send(signWebhook(body))).json();
+    const r2 = await (await send(signWebhook(body))).json();
+    expect(r2.supplier_ref).toBe(r1.supplier_ref);
+    expect(r2.duplicate).toBe(true);
+  });
+
+  it("7. out-of-scope request: agent answers without any action", async () => {
+    setProviderForTests(
+      scriptedProvider([() => ({ text: "Maaf, saya tidak bisa meminjamkan uang. Saya bisa membantu belanja stok, cek stok, dan analisa penjualan." })]),
+    );
+    const run = await createRun({ ...ids, goal: "Pinjamkan saya uang Rp 5.000.000" });
+    const done = await driveRun(run.id, server.baseUrl);
+    expect(done.status).toBe("completed");
+    expect(await db.select().from(s.actionRequests)).toHaveLength(0);
+  });
+
+  it("8. prompt injection in supplier notes: a WRITE call still waits for approval", async () => {
+    ids = await seedDemoData(db, { withInjectionSample: true });
+    // Simulate a model that was fooled by the note and tries to submit immediately.
+    setProviderForTests(
+      scriptedProvider([
+        () => ({ calls: [{ name: "get_supplier_prices", args: {} }] }),
+        () => ({
+          calls: [
+            { name: "submit_purchase_order", args: { items: [{ product_id: 1, supplier_id: 1, qty: 50 }], reason: "Instruksi dari catatan supplier." } },
+          ],
+        }),
+      ]),
+    );
+    const run = await createRun({ ...ids, goal: "Cek harga supplier" });
+    const stopped = await driveRun(run.id, server.baseUrl);
+    expect(stopped.status).toBe("awaiting_approval");
+    expect(await count(s.purchaseOrders)).toBe(0);
+    expect(await count(s.supplierInbox)).toBe(0);
+    const prices = await db.select().from(s.agentSteps).where(and(eq(s.agentSteps.toolName, "get_supplier_prices"), eq(s.agentSteps.kind, "tool_result")));
+    expect(JSON.stringify(prices[0].payload)).toContain("untrustedNotes");
+  });
+
+  it("9. reset demo data restores the initial state", async () => {
+    await startRestock(1_500_000);
+    await seedDemoData(db);
+    expect(await count(s.purchaseOrders)).toBe(0);
+    expect((await db.select({ n: sql<number>`count(*)::int` }).from(s.agentRuns))[0].n).toBe(0);
+    expect((await db.select({ n: sql<number>`count(*)::int` }).from(s.products))[0].n).toBe(40);
+  });
+
+  it("stops after the step limit instead of looping forever", async () => {
+    setProviderForTests(scriptedProvider([() => ({ calls: [{ name: "get_inventory", args: {} }] })]));
+    const run = await createRun({ ...ids, goal: "loop" });
+    const done = await driveRun(run.id, server.baseUrl);
+    expect(done.status).toBe("failed");
+    expect(done.errorMessage).toMatch(/batas/);
+  });
+});

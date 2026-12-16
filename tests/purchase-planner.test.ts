@@ -1,0 +1,50 @@
+// Unit tests for the deterministic purchase planner (no database needed).
+import { describe, expect, it } from "vitest";
+import { planPurchase, type PlannerOffer, type PlannerProduct } from "@/lib/purchase-planner";
+
+const products: PlannerProduct[] = [
+  // ~1 day of stock left: critical
+  { productId: 1, name: "Minyak", unit: "pouch", qty: 3, incomingQty: 0, minStock: 10, avgWeeklySales: 21, sellPrice: 38000 },
+  // ~5 days left: low
+  { productId: 2, name: "Gula", unit: "bks", qty: 10, incomingQty: 0, minStock: 12, avgWeeklySales: 14, sellPrice: 18500 },
+  // plenty of stock: not ordered
+  { productId: 3, name: "Sirup", unit: "btl", qty: 30, incomingQty: 0, minStock: 4, avgWeeklySales: 1, sellPrice: 22000 },
+  // low, but already ordered: not ordered again
+  { productId: 4, name: "Telur", unit: "kg", qty: 2, incomingQty: 60, minStock: 12, avgWeeklySales: 28, sellPrice: 30000 },
+];
+
+const offers: PlannerOffer[] = [
+  { productId: 1, supplierId: 10, supplierName: "A", unitCost: 34000, packSize: 6, inStock: true, minOrder: 0 },
+  { productId: 1, supplierId: 11, supplierName: "B", unitCost: 33000, packSize: 6, inStock: true, minOrder: 0 },
+  { productId: 2, supplierId: 10, supplierName: "A", unitCost: 16500, packSize: 10, inStock: true, minOrder: 0 },
+  { productId: 3, supplierId: 10, supplierName: "A", unitCost: 18000, packSize: 12, inStock: true, minOrder: 0 },
+  { productId: 4, supplierId: 10, supplierName: "A", unitCost: 27000, packSize: 5, inStock: true, minOrder: 0 },
+];
+
+describe("planPurchase", () => {
+  it("orders what is needed for 14 days, in whole packs, from the cheapest supplier", () => {
+    const d = planPurchase({ products, offers, budget: 5_000_000 });
+    const minyak = d.lines.find((l) => l.productId === 1)!;
+    // need = 42 - 3 = 39 -> 7 packs of 6 = 42
+    expect(minyak.qty).toBe(42);
+    expect(minyak.qty % 6).toBe(0);
+    expect(minyak.supplierId).toBe(11); // cheaper
+    expect(d.lines.find((l) => l.productId === 3)).toBeUndefined(); // enough stock
+    expect(d.lines.find((l) => l.productId === 4)).toBeUndefined(); // already incoming
+    expect(d.total).toBeLessThanOrEqual(d.budget);
+  });
+
+  it("never exceeds the budget and buys the most urgent item first (scenario 2)", () => {
+    const d = planPurchase({ products, offers, budget: 500_000 });
+    expect(d.total).toBeLessThanOrEqual(500_000);
+    expect(d.lines[0].productId).toBe(1); // critical item first
+    expect(d.deferred.length).toBeGreaterThan(0); // something was postponed and is explained
+    expect(d.deferred.every((x) => x.reason.length > 0)).toBe(true);
+  });
+
+  it("returns an empty draft when the budget is zero", () => {
+    const d = planPurchase({ products, offers, budget: 0 });
+    expect(d.lines).toHaveLength(0);
+    expect(d.total).toBe(0);
+  });
+});
