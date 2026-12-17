@@ -6,6 +6,8 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 
 > Tech League 2026 — GDGoC IPB · Cabang Software Development · Tema "Agentic Era: Human-AI Collaboration in the Digital Economy"
 >
+> **Tim Duo Trio** — M. Fikkan El Haq (ketua) & Muhammad Rifat Fawaz · D4 Manajemen Informatika, Universitas Negeri Surabaya
+>
 > Demo: `https://<isi-url-vercel>` · Video: `<isi-link>`
 
 ![Halaman Asisten](docs/screenshots/asisten-approval.png)
@@ -119,4 +121,5 @@ Dirilis di bawah [MIT License](LICENSE).
 - API supplier dan WhatsApp adalah **simulasi** untuk keperluan demo.
 - Dibangun dengan Next.js, Drizzle ORM, Zod, Tailwind CSS, Lucide, dan Google Gemini API.
 - Pemakaian alat AI selama pengembangan dideklarasikan di [docs/AI_USAGE_LOG.md](docs/AI_USAGE_LOG.md).
-- Dibuat untuk Tech League 2026 yang diselenggarakan oleh GDGoC IPB.
+- Dibuat oleh tim Duo Trio untuk Tech League 2026 yang diselenggarakan oleh GDGoC IPB.
+- Panduan memahami kode untuk tim: [docs/BELAJAR_KODE.md](docs/BELAJAR_KODE.md).

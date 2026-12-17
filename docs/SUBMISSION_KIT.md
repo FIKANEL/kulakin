@@ -1,12 +1,12 @@
 # Bahan submit: proposal, poster, video
 
-Semua isi di sini diambil dari produk yang benar-benar sudah dibangun. Bagian bertanda **[ISI]** harus dilengkapi tim.
+Semua isi di sini diambil dari produk yang benar-benar sudah dibangun. File jadi ada di `docs/lomba/`. Bagian bertanda **[ISI]** harus dilengkapi tim.
 
 ---
 
 ## A. Proposal teknis (kerangka A–I, maks 10 halaman isi)
 
-Format: TNR 12 (judul 14), spasi 1,5, *justified*, margin kiri 4 cm dan lainnya 3 cm, A4. Istilah asing *dimiringkan*. Nama file: `SoftDev_[ISI NamaTim]_MFikkanElHaq_Proposal.pdf`.
+Format: TNR 12 (judul 14), spasi 1,5, *justified*, margin kiri 4 cm dan lainnya 3 cm, A4. Istilah asing *dimiringkan*. Nama file: `SoftDev_DuoTrio_MFikkanElHaq_Proposal.pdf`.
 
 **A. Sampul** — template resmi. Judul: *Kulakin: Agen AI Kolaboratif untuk Pengadaan Stok Toko Kelontong dengan Persetujuan Pemilik*.
 
@@ -36,8 +36,8 @@ Format: TNR 12 (judul 14), spasi 1,5, *justified*, margin kiri 4 cm dan lainnya 
 **E. Rencana pengerjaan**
 | Anggota | Peran |
 |---|---|
-| M. Fikkan El Haq (ketua) | [ISI, misalnya backend, agen, deploy] |
-| [ISI partner] | [ISI, misalnya UI/UX, poster, video, proposal] |
+| M. Fikkan El Haq (ketua) | Backend & AI Engineer: arsitektur, database, loop agen, approval gate, integrasi Gemini, deploy |
+| Muhammad Rifat Fawaz | Frontend & Product: UI/UX, algoritma draft PO, data sintetis, riset pengguna, poster, video |
 
 Jadwal: Tahap 0–5 (16 Des 2026 – 5 Jan 2027), lihat `docs/PROGRESS.md`.
 
@@ -74,7 +74,7 @@ Deklarasi: seluruh kode dibuat selama periode lomba (repo dimulai 17 Des 2026, t
 
 - **Judul:** Kulakin
 - **Tagline:** Belanja stok warung disusun AI, diputuskan pemilik.
-- **Identitas:** [ISI Nama Tim] · M. Fikkan El Haq & [ISI partner] · D4 Manajemen Informatika UNESA
+- **Identitas:** Tim Duo Trio · M. Fikkan El Haq & Muhammad Rifat Fawaz · D4 Manajemen Informatika UNESA
 - **3 fitur:**
   1. Beri tujuan dan budget, agen menyusun rencana dan menghitung pesanan dari data stok, penjualan, dan harga supplier.
   2. Tidak ada uang keluar tanpa izin. Setujui, ubah jumlah, atau tolak.
