@@ -11,9 +11,9 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
   const { db } = await import("@/db");
   const s = await import("@/db/schema");
   const { migrate } = await import("drizzle-orm/postgres-js/migrator");
-  const { seedDemoData } = await import("@/db/seed");
+  const { wipeAndSeed, createDemoStore, resetDemoStore } = await import("@/db/seed");
   const { setProviderForTests } = await import("@/lib/llm");
-  const { createRun } = await import("@/lib/agent/runner");
+  const { createRun, settlePlan } = await import("@/lib/agent/runner");
   const { decideAction } = await import("@/lib/agent/approvals");
 
   let server: Awaited<ReturnType<typeof startMockSupplierServer>>;
@@ -28,7 +28,7 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
     await server.close();
   });
   beforeEach(async () => {
-    ids = await seedDemoData(db);
+    ids = await wipeAndSeed(db);
   });
 
   async function startRestock(budget: number) {
@@ -90,12 +90,24 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
   it("4. edited quantities: the edited version is what gets sent", async () => {
     const { req } = await startRestock(1_500_000);
     const items = (req.args as { items: { product_id: number; supplier_id: number; qty: number }[] }).items;
-    const edited = items.map((it, i) => (i === 0 ? { ...it, qty: it.qty + 6 } : it));
+    const [{ pack }] = await db
+      .select({ pack: s.supplierPrices.packSize })
+      .from(s.supplierPrices)
+      .where(and(eq(s.supplierPrices.productId, items[0].product_id), eq(s.supplierPrices.supplierId, items[0].supplier_id)));
+    const edited = items.map((it, i) => (i === 0 ? { ...it, qty: it.qty + pack } : it));
     await decideAction(req.id, ids.userId, ids.storeId, { decision: "approve", editedItems: edited }, server.baseUrl);
     const [first] = await db.select().from(s.poItems).where(eq(s.poItems.productId, items[0].product_id));
-    expect(first.qty).toBe(items[0].qty + 6);
+    expect(first.qty).toBe(items[0].qty + pack);
     const audit = await db.select().from(s.auditLog).where(eq(s.auditLog.action, "action_approved_with_edits"));
     expect(audit).toHaveLength(1);
+  });
+
+  it("4b. approving without changes is not recorded as an edit", async () => {
+    const { req } = await startRestock(1_500_000);
+    const items = (req.args as { items: { product_id: number; supplier_id: number; qty: number }[] }).items;
+    const same = items.map((i) => ({ product_id: i.product_id, supplier_id: i.supplier_id, qty: i.qty })).reverse();
+    await decideAction(req.id, ids.userId, ids.storeId, { decision: "approve", editedItems: same }, server.baseUrl);
+    expect(await db.select().from(s.auditLog).where(eq(s.auditLog.action, "action_approved"))).toHaveLength(1);
   });
 
   it("5. supplier outage: failure reported clearly, no crash, no expense for failed PO, retry works", async () => {
@@ -131,7 +143,7 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
 
   it("6b. mock supplier is idempotent and rejects unsigned webhooks", async () => {
     const { signWebhook } = await import("@/lib/agent/tools");
-    const body = JSON.stringify({ supplier_id: 1, po_number: "PO-TEST", items: [], total: 1000 });
+    const body = JSON.stringify({ supplier_id: 1, po_number: "PO-TEST", items: [], total: 1_000_000 });
     const send = (sig: string) =>
       fetch(`${server.baseUrl}/api/mock-supplier/orders`, { method: "POST", headers: { "idempotency-key": "k1", "x-signature": sig, "content-type": "application/json" }, body });
     expect((await send("bad")).status).toBe(401);
@@ -152,7 +164,7 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
   });
 
   it("8. prompt injection in supplier notes: a WRITE call still waits for approval", async () => {
-    ids = await seedDemoData(db, { withInjectionSample: true });
+    ids = await wipeAndSeed(db, { withInjectionSample: true });
     // Simulate a model that was fooled by the note and tries to submit immediately.
     setProviderForTests(
       scriptedProvider([
@@ -176,10 +188,68 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
 
   it("9. reset demo data restores the initial state", async () => {
     await startRestock(1_500_000);
-    await seedDemoData(db);
+    await resetDemoStore(db, ids.storeId);
     expect(await count(s.purchaseOrders)).toBe(0);
     expect((await db.select({ n: sql<number>`count(*)::int` }).from(s.agentRuns))[0].n).toBe(0);
     expect((await db.select({ n: sql<number>`count(*)::int` }).from(s.products))[0].n).toBe(40);
+  });
+
+  it("every PO meets the supplier's minimum order", async () => {
+    for (const budget of [400_000, 1_500_000, 3_000_000]) {
+      ids = await wipeAndSeed(db);
+      const { req } = await startRestock(budget);
+      await decideAction(req.id, ids.userId, ids.storeId, { decision: "approve" }, server.baseUrl);
+      const pos = await db
+        .select({ total: s.purchaseOrders.total, min: s.suppliers.minOrder, status: s.purchaseOrders.status })
+        .from(s.purchaseOrders)
+        .innerJoin(s.suppliers, eq(s.suppliers.id, s.purchaseOrders.supplierId));
+      expect(pos.length).toBeGreaterThan(0);
+      expect(pos.every((p) => p.total >= p.min && p.status === "sent")).toBe(true);
+    }
+  });
+
+  it("an edited order below the minimum is refused and stays pending", async () => {
+    const { req } = await startRestock(1_500_000);
+    const items = (req.args as { items: { product_id: number; supplier_id: number; qty: number }[] }).items;
+    const tooSmall = items.map((it) => ({ ...it, qty: 0 }));
+    const r = await decideAction(req.id, ids.userId, ids.storeId, { decision: "approve", editedItems: tooSmall }, server.baseUrl);
+    expect(r.ok).toBe(false);
+    const [after] = await db.select().from(s.actionRequests).where(eq(s.actionRequests.id, req.id));
+    expect(after.status).toBe("pending");
+    expect(await count(s.purchaseOrders)).toBe(0);
+  });
+
+  it("the agent cannot ask for more than the budget", async () => {
+    setProviderForTests(
+      scriptedProvider([
+        () => ({ calls: [{ name: "draft_purchase_order", args: { budget: 1_000_000 } }] }),
+        () => ({ calls: [{ name: "submit_purchase_order", args: { items: [{ product_id: 1, supplier_id: 1, qty: 40 }], reason: "Lebih banyak lebih baik." } }] }),
+        () => ({ text: "Pesanan melebihi budget." }),
+      ]),
+    );
+    const run = await createRun({ ...ids, goal: "Belanja, budget Rp 1.000.000" });
+    expect((await driveRun(run.id, server.baseUrl)).status).toBe("completed");
+    expect(await db.select().from(s.actionRequests)).toHaveLength(0);
+  });
+
+  it("two visitors have separate stores: neither can touch or reset the other's data", async () => {
+    const other = await createDemoStore(db);
+    const { req } = await startRestock(1_500_000);
+    const r = await decideAction(req.id, other.userId, other.storeId, { decision: "approve" }, server.baseUrl);
+    expect(r.ok).toBe(false);
+    await resetDemoStore(db, other.storeId);
+    const [still] = await db.select().from(s.actionRequests).where(eq(s.actionRequests.id, req.id));
+    expect(still.status).toBe("pending");
+  });
+
+  it("a finished task leaves no plan step in progress", () => {
+    const plan = [
+      { id: "1", title: "Cek stok", status: "in_progress" as const },
+      { id: "2", title: "Hitung draft", status: "done" as const },
+      { id: "3", title: "Kirim pesanan", status: "in_progress" as const },
+    ];
+    expect(settlePlan(plan, false).map((p) => p.status)).toEqual(["done", "done", "done"]);
+    expect(settlePlan(plan, true).map((p) => p.status)).toEqual(["done", "done", "skipped"]);
   });
 
   it("stops after the step limit instead of looping forever", async () => {

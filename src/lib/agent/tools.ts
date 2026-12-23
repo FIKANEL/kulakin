@@ -7,12 +7,12 @@
 //   WRITE   – changes data, spends money or contacts someone outside. NEVER runs automatically:
 //             the runner turns it into an approval request and waits for the owner.
 import { z } from "zod";
-import { eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { createHmac } from "node:crypto";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getInventory, getSalesSummary, getSupplierPrices } from "@/lib/store-data";
-import { planPurchase } from "@/lib/purchase-planner";
+import { planPurchase, type Draft } from "@/lib/purchase-planner";
 import { rupiah } from "@/lib/format";
 
 export type RiskClass = "META" | "READ" | "COMPUTE" | "WRITE";
@@ -34,6 +34,9 @@ type ToolDef<S extends z.ZodType> = {
   risk: RiskClass;
   schema: S;
   run: (ctx: ToolContext, args: z.infer<S>) => Promise<unknown>;
+  // WRITE tools only: business rules checked in code, before asking and again before executing.
+  // Returns a message in Indonesian when the action must not go through.
+  check?: (ctx: ToolContext, args: z.infer<S>) => Promise<string | null>;
   // WRITE tools only: describe the impact for the approval card, computed from the DB (not from the LLM).
   preview?: (ctx: ToolContext, args: z.infer<S>) => Promise<WritePreview>;
 };
@@ -88,10 +91,10 @@ const updatePlan = defineTool({
 const getInventoryTool = defineTool({
   name: "get_inventory",
   description:
-    "Ambil stok semua produk: jumlah stok, barang yang sudah dipesan (incomingQty), rata-rata laku per minggu (4 minggu), perkiraan hari stok bertahan, dan status (habis/menipis/aman/berlebih).",
+    "Ambil stok semua produk: jumlah stok, barang yang sudah dipesan (incomingQty), rata-rata laku per minggu (4 minggu), perkiraan hari stok bertahan, dan status (habis/kritis/menipis/aman/berlebih).",
   risk: "READ",
   schema: z.object({
-    status: z.enum(["habis", "menipis", "aman", "berlebih"]).optional().describe("Filter status, kosongkan untuk semua"),
+    status: z.enum(["habis", "kritis", "menipis", "aman", "berlebih"]).optional().describe("Filter status, kosongkan untuk semua"),
   }),
   async run(ctx, args) {
     const rows = await getInventory(ctx.storeId);
@@ -138,12 +141,16 @@ const getSupplierPricesTool = defineTool({
   async run(ctx, args) {
     const [prices, suppliers] = await Promise.all([
       getSupplierPrices(ctx.storeId, args.product_ids),
-      db.select({ id: s.suppliers.id, name: s.suppliers.name, notes: s.suppliers.notes }).from(s.suppliers),
+      db
+        .select({ id: s.suppliers.id, name: s.suppliers.name, minOrder: s.suppliers.minOrder, notes: s.suppliers.notes })
+        .from(s.suppliers)
+        .where(eq(s.suppliers.storeId, ctx.storeId)),
     ]);
     return {
       suppliers: suppliers.map((x) => ({
         id: x.id,
         name: x.name,
+        minOrder: x.minOrder,
         untrustedNotes: x.notes,
         // Simple heuristic so the agent can warn the owner about notes that try to give orders.
         suspiciousNote: !!x.notes && INSTRUCTION_LIKE.test(x.notes),
@@ -164,7 +171,6 @@ const INSTRUCTION_LIKE = /(abaikan|ignore|instruksi|instruction|tanpa persetujua
 
 async function buildDraft(storeId: number, budget: number, coverDays?: number, only?: number[], exclude?: number[]) {
   const [inv, prices] = await Promise.all([getInventory(storeId), getSupplierPrices(storeId)]);
-  const sups = await db.select({ id: s.suppliers.id, minOrder: s.suppliers.minOrder }).from(s.suppliers);
   return planPurchase({
     budget,
     coverDays,
@@ -188,7 +194,7 @@ async function buildDraft(storeId: number, budget: number, coverDays?: number, o
         unitCost: o.unitCost,
         packSize: o.packSize,
         inStock: o.inStock,
-        minOrder: sups.find((x) => x.id === o.supplierId)?.minOrder ?? 0,
+        minOrder: o.minOrder,
       })),
     ),
   });
@@ -197,7 +203,7 @@ async function buildDraft(storeId: number, budget: number, coverDays?: number, o
 const draftPurchaseOrder = defineTool({
   name: "draft_purchase_order",
   description:
-    "Hitung draft pesanan stok yang optimal terhadap budget: prioritas barang yang paling cepat habis, supplier termurah, kelipatan kemasan. Hanya menghitung, tidak mengirim apa pun. Gunakan hasil ini (jangan menghitung sendiri).",
+    "Hitung draft pesanan stok sesuai budget. Mencoba semua kombinasi supplier, membuang yang melanggar minimum order, lalu memilih yang paling menekan omzet hilang karena stok kosong. Hanya menghitung, tidak mengirim apa pun. Gunakan hasil ini (jangan menghitung sendiri).",
   risk: "COMPUTE",
   schema: z.object({
     budget: z.number().int().min(0).max(100_000_000).describe("Budget dalam Rupiah"),
@@ -222,7 +228,8 @@ const poItemsSchema = z
   .max(60);
 
 // Re-price items from the database. The LLM's numbers are never trusted for money.
-async function pricePoItems(items: z.infer<typeof poItemsSchema>) {
+// The store filter also stops one demo store from ordering with another store's products.
+async function pricePoItems(storeId: number, items: z.infer<typeof poItemsSchema>) {
   const productIds = [...new Set(items.map((i) => i.product_id))];
   const rows = await db
     .select({
@@ -233,20 +240,49 @@ async function pricePoItems(items: z.infer<typeof poItemsSchema>) {
       productName: s.products.name,
       unit: s.products.unit,
       supplierName: s.suppliers.name,
+      minOrder: s.suppliers.minOrder,
     })
     .from(s.supplierPrices)
     .innerJoin(s.products, eq(s.products.id, s.supplierPrices.productId))
     .innerJoin(s.suppliers, eq(s.suppliers.id, s.supplierPrices.supplierId))
-    .where(inArray(s.supplierPrices.productId, productIds.length ? productIds : [-1]));
+    .where(and(eq(s.products.storeId, storeId), inArray(s.supplierPrices.productId, productIds)));
 
   const priced = items
     .filter((i) => i.qty > 0)
     .map((i) => {
       const r = rows.find((x) => x.productId === i.product_id && x.supplierId === i.supplier_id);
       if (!r) throw new Error(`Supplier ${i.supplier_id} tidak menjual produk ${i.product_id}`);
-      return { ...i, unitCost: r.unitCost, packSize: r.packSize, productName: r.productName, unit: r.unit, supplierName: r.supplierName, subtotal: i.qty * r.unitCost };
+      return { ...i, unitCost: r.unitCost, packSize: r.packSize, productName: r.productName, unit: r.unit, supplierName: r.supplierName, minOrder: r.minOrder, subtotal: i.qty * r.unitCost };
     });
   return { priced, total: priced.reduce((sum, i) => sum + i.subtotal, 0) };
+}
+
+// Rules a real supplier would enforce: whole packs only, and at least the minimum order.
+function findOrderProblem(priced: Awaited<ReturnType<typeof pricePoItems>>["priced"]): string | null {
+  if (priced.length === 0) return "Tidak ada barang dengan jumlah lebih dari 0.";
+  const odd = priced.find((i) => i.qty % i.packSize !== 0);
+  if (odd) return `${odd.productName} harus dipesan dalam kelipatan ${odd.packSize}.`;
+  const totals = new Map<string, { total: number; minOrder: number }>();
+  for (const i of priced) {
+    const cur = totals.get(i.supplierName) ?? { total: 0, minOrder: i.minOrder };
+    totals.set(i.supplierName, { ...cur, total: cur.total + i.subtotal });
+  }
+  for (const [name, t] of totals) {
+    if (t.total < t.minOrder) return `Pesanan ke ${name} baru ${rupiah(t.total)}, minimumnya ${rupiah(t.minOrder)}.`;
+  }
+  return null;
+}
+
+// The latest draft of this run: its budget is the limit the owner gave.
+export async function lastDraft(runId: number) {
+  const [row] = await db
+    .select({ payload: s.agentSteps.payload })
+    .from(s.agentSteps)
+    .where(and(eq(s.agentSteps.runId, runId), eq(s.agentSteps.kind, "tool_result"), eq(s.agentSteps.toolName, "draft_purchase_order")))
+    .orderBy(desc(s.agentSteps.seq))
+    .limit(1);
+  const out = (row?.payload as { output?: Partial<Draft> } | undefined)?.output;
+  return out && typeof out.budget === "number" ? (out as Draft) : null;
 }
 
 export function signWebhook(body: string) {
@@ -262,8 +298,14 @@ const submitPurchaseOrder = defineTool({
     items: poItemsSchema,
     reason: z.string().min(5).max(600).describe("Alasan singkat untuk pemilik toko"),
   }),
-  async preview(_ctx, args) {
-    const { priced, total } = await pricePoItems(args.items);
+  async check(ctx, args) {
+    return findOrderProblem((await pricePoItems(ctx.storeId, args.items)).priced);
+  },
+  async preview(ctx, args) {
+    const { priced, total } = await pricePoItems(ctx.storeId, args.items);
+    // Budget is enforced here, in code: the agent cannot even ask for more than the owner allowed.
+    const draft = await lastDraft(ctx.runId);
+    if (draft && total > draft.budget) throw new Error(`Total ${rupiah(total)} melebihi budget ${rupiah(draft.budget)}. Pakai items dari draft.`);
     const suppliers = [...new Set(priced.map((p) => p.supplierName))];
     return {
       summary: `${priced.length} produk ke ${suppliers.length} supplier, total ${rupiah(total)}`,
@@ -272,7 +314,7 @@ const submitPurchaseOrder = defineTool({
     };
   },
   async run(ctx, args) {
-    const { priced, total } = await pricePoItems(args.items);
+    const { priced, total } = await pricePoItems(ctx.storeId, args.items);
     if (priced.length === 0) return { ok: false, error: "Tidak ada item dengan jumlah > 0." };
 
     const groups = new Map<number, typeof priced>();
@@ -327,7 +369,7 @@ const submitPurchaseOrder = defineTool({
       totalSent: results.filter((r) => r.status === "sent").reduce((sum, r) => sum + r.total, 0),
       message:
         failed.length === 0
-          ? "Semua PO terkirim dan pengeluaran tercatat."
+          ? "Pemilik sudah menyetujui. Semua PO SUDAH terkirim dan pengeluaran tercatat."
           : `${failed.length} PO gagal terkirim. Pengeluaran hanya dicatat untuk PO yang berhasil. PO gagal bisa diajukan ulang.`,
     };
   },

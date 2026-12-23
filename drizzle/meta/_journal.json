@@ -15,6 +15,13 @@
       "when": 1797463927662,
       "tag": "0001_run_token_count",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798025659325,
+      "tag": "0002_store_per_visitor",
+      "breakpoints": true
     }
   ]
 }

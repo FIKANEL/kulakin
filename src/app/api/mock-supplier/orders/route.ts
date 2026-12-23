@@ -23,6 +23,10 @@ export async function POST(req: Request) {
   const [existing] = await db.select().from(s.supplierInbox).where(eq(s.supplierInbox.idempotencyKey, key));
   if (existing) return NextResponse.json({ accepted: true, supplier_ref: existing.supplierRef, duplicate: true });
 
+  if (body.total < supplier.minOrder) {
+    return NextResponse.json({ error: `Di bawah minimum order ${supplier.name}` }, { status: 422 });
+  }
+
   if (supplier.simulateFailure) {
     await new Promise((r) => setTimeout(r, 1200));
     return NextResponse.json({ error: `Server ${supplier.name} sedang gangguan (simulasi)` }, { status: 503 });

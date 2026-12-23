@@ -43,5 +43,5 @@ export async function getSession(): Promise<Session | null> {
     .innerJoin(s.stores, eq(s.stores.ownerId, s.users.id))
     .where(eq(s.users.id, userId))
     .limit(1);
-  return row ?? null; // null after a demo reset if ids changed
+  return row ?? null; // null when the demo store has been cleaned up
 }

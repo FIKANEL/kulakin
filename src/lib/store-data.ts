@@ -6,7 +6,7 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { addDays, todayWib } from "./format";
 
-export type StockStatus = "habis" | "menipis" | "aman" | "berlebih";
+export type StockStatus = "habis" | "kritis" | "menipis" | "aman" | "berlebih";
 
 export type InventoryRow = {
   productId: number;
@@ -25,6 +25,7 @@ export type InventoryRow = {
 
 export function stockStatus(qty: number, minStock: number, daysOfCover: number | null): StockStatus {
   if (qty <= 0) return "habis";
+  if (daysOfCover !== null && daysOfCover < 3) return "kritis";
   if (qty < minStock || (daysOfCover !== null && daysOfCover < 7)) return "menipis";
   if (daysOfCover === null || daysOfCover > 42) return "berlebih";
   return "aman";
@@ -86,7 +87,7 @@ export type ProductTrend = {
 export async function getSalesSummary(storeId: number, weeks = 4) {
   const today = todayWib();
   const start = addDays(today, -weeks * 7);
-  // Weekly buckets counted backwards from today, so "week 1" is the most recent 7 days.
+  // Weekly buckets counted backwards from yesterday (today is not finished yet). Oldest week first.
   const weekly = await db.execute<{ bucket: number; units: number; revenue: number }>(sql`
     select floor((${today}::date - ${s.sales.day}) / 7.0 - 0.0001)::int as bucket,
            sum(${s.sales.qty})::int as units,
@@ -178,7 +179,7 @@ export async function getSupplierPrices(storeId: number, productIds?: number[]) 
   return [...map.values()];
 }
 
-export async function getSuppliers() {
+export async function getSuppliers(storeId: number) {
   const rows = await db
     .select({
       id: s.suppliers.id,
@@ -188,9 +189,12 @@ export async function getSuppliers() {
       minOrder: s.suppliers.minOrder,
       notes: s.suppliers.notes,
       simulateFailure: s.suppliers.simulateFailure,
-      productCount: sql<number>`(select count(*) from ${s.supplierPrices} where ${s.supplierPrices.supplierId} = ${s.suppliers.id})::int`,
+      productCount: sql<number>`count(${s.supplierPrices.id})::int`,
     })
     .from(s.suppliers)
+    .leftJoin(s.supplierPrices, eq(s.supplierPrices.supplierId, s.suppliers.id))
+    .where(eq(s.suppliers.storeId, storeId))
+    .groupBy(s.suppliers.id)
     .orderBy(s.suppliers.id);
   return rows;
 }

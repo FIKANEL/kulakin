@@ -1,85 +1,98 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, RotateCcw } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { getInventory, getSalesSummary, getRecentPurchaseOrders, getExpensesSince } from "@/lib/store-data";
-import { rupiah, formatWib, todayWib } from "@/lib/format";
+import { lostSalesNext7Days } from "@/lib/purchase-planner";
+import { angka, rupiah, formatWib, todayWib } from "@/lib/format";
 import { resetDemo } from "@/app/actions";
-import { Card, CardHeader, PageHeader, Stat, StockBadge, Table, th, td, tdNum, Badge, EmptyState } from "@/components/ui";
+import { Card, CardHeader, StockBadge, Table, th, td, tdNum, Badge, EmptyState, primaryButton, secondaryButton } from "@/components/ui";
+
+const DEFAULT_GOAL = "Siapkan belanja stok minggu ini, budget Rp 1.500.000.";
 
 export default async function SummaryPage() {
   const session = await getSession();
   if (!session) redirect("/masuk");
-  const [inventory, sales, pos] = await Promise.all([
+  const [inventory, sales, pos, spentThisMonth] = await Promise.all([
     getInventory(session.storeId),
     getSalesSummary(session.storeId, 4),
     getRecentPurchaseOrders(session.storeId, 5),
+    getExpensesSince(session.storeId, todayWib().slice(0, 8) + "01"),
   ]);
-  const monthStart = todayWib().slice(0, 8) + "01";
-  const spentThisMonth = await getExpensesSince(session.storeId, monthStart);
 
-  const critical = inventory
-    .filter((r) => r.status === "habis" || r.status === "menipis")
+  const low = inventory
+    .filter((r) => r.status === "habis" || r.status === "kritis" || r.status === "menipis")
     .sort((a, b) => (a.daysOfCover ?? 999) - (b.daysOfCover ?? 999));
+  const critical = low.filter((r) => r.status !== "menipis");
   const slow = inventory.filter((r) => r.status === "berlebih");
   const slowValue = slow.reduce((sum, r) => sum + r.qty * r.sellPrice, 0);
-  const [thisWeek, lastWeek] = sales.weeklyTotals;
-  const change = thisWeek && lastWeek && lastWeek.revenue > 0 ? Math.round(((thisWeek.revenue - lastWeek.revenue) / lastWeek.revenue) * 100) : null;
+  // weeklyTotals is oldest first, so the last entry is the last 7 days.
+  const [lastWeek, thisWeek] = sales.weeklyTotals.slice(-2);
+  const change = thisWeek && lastWeek?.revenue ? Math.round(((thisWeek.revenue - lastWeek.revenue) / lastWeek.revenue) * 100) : null;
+  const lost = lostSalesNext7Days(
+    inventory.map((r) => ({ ...r, name: r.name })),
+    new Map(),
+  );
 
   return (
     <>
-      <PageHeader
-        title="Ringkasan toko"
-        description="Kondisi stok dan penjualan berdasarkan data 4 minggu terakhir."
-        action={
-          <Link href="/asisten" className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-strong">
-            Siapkan belanja stok <ArrowRight size={16} aria-hidden />
-          </Link>
-        }
-      />
+      <section className="flex flex-col gap-5 border-b-2 border-accent pb-6 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h1 className="text-[15px] text-ink-muted">Kalau minggu ini tidak kulakan, penjualan yang hilang karena stok kosong kira-kira</h1>
+          <p className="mt-1 text-4xl font-extrabold tabular-nums sm:text-5xl">{rupiah(lost)}</p>
+          <p className="mt-2 max-w-xl text-[15px] text-ink-muted">
+            Dihitung dari rata-rata penjualan 4 minggu dikurangi stok sekarang. {critical.length} barang habis dalam 3 hari
+            {critical[0] ? `, paling cepat ${critical[0].name}` : ""}.
+          </p>
+        </div>
+        <Link href={`/asisten?tujuan=${encodeURIComponent(DEFAULT_GOAL)}`} className={`${primaryButton} shrink-0`}>
+          Siapkan belanja stok
+        </Link>
+      </section>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Omzet 7 hari"
-          value={thisWeek ? rupiah(thisWeek.revenue) : "-"}
-          sub={change === null ? "" : `${change >= 0 ? "+" : ""}${change}% dari minggu lalu`}
-        />
-        <Stat label="Stok kritis" value={`${critical.length} produk`} sub="habis atau kurang dari 7 hari" />
-        <Stat label="Stok lambat" value={`${slow.length} produk`} sub={`${rupiah(slowValue)} nilai jual mengendap`} />
-        <Stat label="Belanja stok bulan ini" value={rupiah(spentThisMonth)} sub="dari pesanan yang terkirim" />
-      </div>
+      <dl className="grid grid-cols-1 border-b border-line sm:grid-cols-3 sm:divide-x sm:divide-line">
+        <Fact label="Omzet 7 hari terakhir" value={thisWeek ? rupiah(thisWeek.revenue) : "-"} note={change === null ? "" : change === 0 ? "sama dengan minggu sebelumnya" : `${change > 0 ? "naik" : "turun"} ${Math.abs(change)}% dari minggu sebelumnya`} />
+        <Fact label="Nilai jual barang lambat" value={rupiah(slowValue)} note={`${slow.length} barang dengan stok lebih dari 6 minggu`} />
+        <Fact label="Kulakan bulan ini" value={rupiah(spentThisMonth)} note="pesanan yang sudah terkirim" />
+      </dl>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Perlu segera dibeli" hint="Diurutkan dari stok yang paling cepat habis." />
-          {critical.length === 0 ? (
-            <EmptyState>Semua stok aman.</EmptyState>
+          <CardHeader title="Yang harus segera dibeli" hint="Paling cepat habis di atas." />
+          {low.length === 0 ? (
+            <EmptyState>Semua stok cukup untuk seminggu ke depan.</EmptyState>
           ) : (
             <Table
               head={
                 <tr>
-                  <th className={th}>Produk</th>
+                  <th className={th}>Barang</th>
                   <th className={`${th} text-right`}>Stok</th>
-                  <th className={`${th} text-right`}>Laku/minggu</th>
-                  <th className={`${th} text-right`}>Cukup untuk</th>
-                  <th className={th}>Status</th>
+                  <th className={`${th} hidden text-right sm:table-cell`}>Laku per minggu</th>
+                  <th className={`${th} text-right`}>Habis dalam</th>
+                  <th className={`${th} hidden sm:table-cell`}>Status</th>
                 </tr>
               }
             >
-              {critical.slice(0, 10).map((r) => (
+              {low.slice(0, 10).map((r) => (
                 <tr key={r.productId}>
                   <td className={td}>{r.name}</td>
                   <td className={tdNum}>
-                    {r.qty} {r.unit}
+                    {angka(r.qty)} <span className="text-ink-faint">{r.unit}</span>
                   </td>
-                  <td className={tdNum}>{r.avgWeeklySales}</td>
-                  <td className={tdNum}>{r.daysOfCover === null ? "-" : `${r.daysOfCover} hari`}</td>
-                  <td className={td}>
+                  <td className={`${tdNum} hidden sm:table-cell`}>{angka(r.avgWeeklySales)}</td>
+                  <td className={`${tdNum} ${r.status === "menipis" ? "" : "font-bold text-danger"}`}>{r.daysOfCover === null ? "-" : `${angka(r.daysOfCover)} hari`}</td>
+                  <td className={`${td} hidden sm:table-cell`}>
                     <StockBadge status={r.status} />
                   </td>
                 </tr>
               ))}
             </Table>
+          )}
+          {low.length > 10 && (
+            <p className="border-t border-line px-4 py-3 text-[15px]">
+              <Link href="/stok" className="font-medium text-accent underline underline-offset-2">
+                Lihat {low.length - 10} barang lain di Stok
+              </Link>
+            </p>
           )}
         </Card>
 
@@ -87,38 +100,43 @@ export default async function SummaryPage() {
           <Card>
             <CardHeader title="Pesanan terakhir" />
             {pos.length === 0 ? (
-              <EmptyState>Belum ada pesanan ke supplier.</EmptyState>
+              <EmptyState>Belum ada pesanan. Setelah Anda menyetujui nota, pesanan muncul di sini.</EmptyState>
             ) : (
               <ul className="divide-y divide-line">
                 {pos.map((po) => (
-                  <li key={po.id} className="px-4 py-2.5 text-sm">
+                  <li key={po.id} className="px-4 py-2.5 text-[15px]">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium">PO-{String(po.id).padStart(4, "0")}</span>
-                      <Badge tone={po.status === "sent" ? "accent" : po.status === "failed" ? "danger" : "warn"}>
+                      <span className="font-bold">{po.supplierName}</span>
+                      <Badge tone={po.status === "sent" ? "ok" : po.status === "failed" ? "danger" : "warn"}>
                         {po.status === "sent" ? "Terkirim" : po.status === "failed" ? "Gagal" : "Diproses"}
                       </Badge>
                     </div>
-                    <p className="text-xs text-ink-muted">
-                      {po.supplierName} · {rupiah(po.total)}
+                    <p className="tabular-nums">{rupiah(po.total)}</p>
+                    <p className="text-sm text-ink-muted">
+                      PO-{String(po.id).padStart(4, "0")}, {formatWib(po.createdAt)}
                     </p>
-                    <p className="text-xs text-ink-faint">{formatWib(po.createdAt)}</p>
                   </li>
                 ))}
               </ul>
             )}
           </Card>
 
-          <Card className="p-4">
-            <h2 className="text-sm font-semibold">Data demo</h2>
-            <p className="mt-1 text-xs text-ink-muted">Kembalikan stok, penjualan, dan riwayat ke kondisi awal.</p>
-            <form action={resetDemo} className="mt-3">
-              <button className="inline-flex items-center gap-2 rounded-md border border-line-strong px-3 py-1.5 text-xs font-medium text-ink hover:bg-sunken">
-                <RotateCcw size={14} aria-hidden /> Reset data demo
-              </button>
-            </form>
-          </Card>
+          <form action={resetDemo} className="px-1">
+            <button className={`${secondaryButton} text-[15px]`}>Reset data demo</button>
+            <p className="mt-2 text-sm text-ink-muted">Mengembalikan toko demo Anda ke kondisi awal. Toko pengunjung lain tidak berubah.</p>
+          </form>
         </div>
       </div>
     </>
+  );
+}
+
+function Fact({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <div className="border-t border-line py-4 first:border-t-0 sm:border-t-0 sm:px-5 sm:first:pl-0">
+      <dt className="text-sm text-ink-muted">{label}</dt>
+      <dd className="mt-0.5 text-xl font-bold tabular-nums">{value}</dd>
+      <dd className="text-sm text-ink-muted">{note}</dd>
+    </div>
   );
 }

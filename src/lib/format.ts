@@ -4,6 +4,11 @@ export function rupiah(n: number): string {
   return "Rp " + Math.round(n).toLocaleString("id-ID");
 }
 
+// Indonesian number: 209,8 and 1.500.
+export function angka(n: number, digits = 1): string {
+  return n.toLocaleString("id-ID", { maximumFractionDigits: digits });
+}
+
 // Today's date in WIB as YYYY-MM-DD.
 export function todayWib(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());

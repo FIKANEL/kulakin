@@ -20,11 +20,20 @@ const ACTION_LABEL: Record<string, string> = {
 
 const REQ_STATUS: Record<string, [Tone, string]> = {
   pending: ["warn", "Menunggu"],
-  approved: ["info", "Disetujui"],
-  executed: ["accent", "Dijalankan"],
-  failed: ["danger", "Gagal sebagian/semua"],
+  approved: ["accent", "Disetujui"],
+  executed: ["ok", "Terkirim"],
+  failed: ["danger", "Gagal"],
   rejected: ["neutral", "Ditolak"],
 };
+
+// One readable line per audit entry: who did it, and the number that matters.
+function describe(actor: string, detail: unknown): string {
+  const d = detail as { goal?: string; summary?: string; note?: string | null; total?: number; results?: { status: string }[]; simulateFailure?: boolean };
+  const who = actor.startsWith("user:") ? "Pemilik" : actor.startsWith("agent:") ? `Agen, tugas ${actor.split(":")[2]}` : "Sistem";
+  const failed = d.results?.filter((r) => r.status === "failed").length ?? 0;
+  const what = d.goal ?? d.summary ?? d.note ?? (d.results ? `${d.results.length} pesanan, ${rupiah(d.total ?? 0)}${failed ? `, ${failed} gagal` : ""}` : null);
+  return what ? `${who}: ${what}` : who;
+}
 
 export default async function HistoryPage() {
   const session = await getSession();
@@ -44,7 +53,7 @@ export default async function HistoryPage() {
 
   return (
     <>
-      <PageHeader title="Riwayat aksi" description="Semua aksi penting yang diajukan agen dan keputusan Anda. Tercatat permanen di audit log." />
+      <PageHeader title="Riwayat" description="Semua yang diajukan agen, keputusan Anda, dan hasilnya. Terhapus hanya kalau data demo direset." />
 
       <Card>
         <CardHeader title="Permintaan persetujuan" />
@@ -56,8 +65,8 @@ export default async function HistoryPage() {
               <tr>
                 <th className={th}>Waktu</th>
                 <th className={th}>Aksi</th>
-                <th className={th}>Dari tugas</th>
-                <th className={`${th} text-right`}>Dampak</th>
+                <th className={th}>Tugas</th>
+                <th className={`${th} text-right`}>Nilai</th>
                 <th className={th}>Status</th>
               </tr>
             }
@@ -69,10 +78,10 @@ export default async function HistoryPage() {
                   <td className={`${td} whitespace-nowrap text-ink-muted`}>{formatWib(r.createdAt)}</td>
                   <td className={td}>{r.toolName === "submit_purchase_order" ? "Kirim pesanan ke supplier" : "Kirim pesan WhatsApp (simulasi)"}</td>
                   <td className={td}>
-                    <Link href={`/asisten?run=${r.runId}`} className="text-accent-strong underline-offset-2 hover:underline">
+                    <Link href={`/asisten?run=${r.runId}`} className="text-accent underline underline-offset-2 hover:no-underline">
                       {goal.length > 60 ? goal.slice(0, 60) + "..." : goal}
                     </Link>
-                    {r.decisionNote && <p className="text-xs text-ink-faint">Catatan: {r.decisionNote}</p>}
+                    {r.decisionNote && <p className="text-sm text-ink-faint">Catatan: {r.decisionNote}</p>}
                   </td>
                   <td className={tdNum}>{r.impactRupiah ? rupiah(r.impactRupiah) : "-"}</td>
                   <td className={td}>
@@ -87,15 +96,15 @@ export default async function HistoryPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Audit log" hint="50 kejadian terakhir." />
+          <CardHeader title="Audit log" hint="Siapa melakukan apa, terbaru di atas." />
           <ul className="divide-y divide-line">
             {audit.map((a) => (
-              <li key={a.id} className="px-4 py-2 text-sm">
+              <li key={a.id} className="px-4 py-2.5 text-[15px]">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="font-medium">{ACTION_LABEL[a.action] ?? a.action}</span>
-                  <span className="text-xs text-ink-faint">{formatWib(a.createdAt)}</span>
+                  <span className="text-sm text-ink-faint">{formatWib(a.createdAt)}</span>
                 </div>
-                <p className="font-mono text-[11px] text-ink-faint">{a.actor}</p>
+                <p className="text-sm text-ink-muted">{describe(a.actor, a.detail)}</p>
               </li>
             ))}
           </ul>
@@ -108,7 +117,7 @@ export default async function HistoryPage() {
             <ul className="divide-y divide-line">
               {notes.map((n) => (
                 <li key={n.id} className="px-4 py-2.5 text-sm">
-                  <p className="text-xs text-ink-faint">
+                  <p className="text-sm text-ink-faint">
                     ke {n.recipient} · {formatWib(n.createdAt)}
                   </p>
                   <p className="mt-1 whitespace-pre-line">{n.message}</p>

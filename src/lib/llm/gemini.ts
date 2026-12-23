@@ -3,7 +3,8 @@ import { GoogleGenAI, ThinkingLevel, type Content, type Part } from "@google/gen
 import { randomUUID } from "node:crypto";
 import { LlmError, type ChatMessage, type LlmProvider, type LlmResult, type ToolSpec } from "./types";
 
-const TIMEOUT_MS = 45_000;
+// Worst case is primary + retry + fallback = 3 x 17 s + 1.5 s pause, which still fits in one 60 s request on Vercel.
+const TIMEOUT_MS = 17_000;
 
 function toContents(messages: ChatMessage[]): Content[] {
   const out: Content[] = [];

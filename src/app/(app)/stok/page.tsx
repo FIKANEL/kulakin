@@ -2,12 +2,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { getInventory, type StockStatus } from "@/lib/store-data";
-import { rupiah } from "@/lib/format";
+import { angka, rupiah } from "@/lib/format";
 import { Card, PageHeader, StockBadge, Table, th, td, tdNum } from "@/components/ui";
 
 const FILTERS: { key: "semua" | StockStatus; label: string }[] = [
   { key: "semua", label: "Semua" },
   { key: "habis", label: "Habis" },
+  { key: "kritis", label: "Kritis" },
   { key: "menipis", label: "Menipis" },
   { key: "aman", label: "Aman" },
   { key: "berlebih", label: "Berlebih" },
@@ -23,7 +24,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
 
   return (
     <>
-      <PageHeader title="Stok" description="Stok saat ini, rata-rata laku per minggu (4 minggu terakhir), dan perkiraan berapa hari stok bertahan." />
+      <PageHeader title="Stok" description="Kritis berarti habis dalam 3 hari, menipis dalam 7 hari, berlebih kalau cukup lebih dari 6 minggu." />
       <div className="mb-4 flex flex-wrap gap-1.5">
         {FILTERS.map((f) => {
           const count = f.key === "semua" ? all.length : all.filter((r) => r.status === f.key).length;
@@ -31,11 +32,11 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
             <Link
               key={f.key}
               href={f.key === "semua" ? "/stok" : `/stok?status=${f.key}`}
-              className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
-                active === f.key ? "border-accent bg-accent-soft text-accent-strong" : "border-line bg-surface text-ink-muted hover:text-ink"
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded border px-3 text-[15px] ${
+                active === f.key ? "border-accent bg-accent font-bold text-white" : "border-line-strong bg-surface text-ink hover:bg-sunken"
               }`}
             >
-              {f.label} <span className="tabular-nums text-ink-faint">{count}</span>
+              {f.label} <span className="tabular-nums">{count}</span>
             </Link>
           );
         })}
@@ -44,13 +45,13 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
         <Table
           head={
             <tr>
-              <th className={th}>Produk</th>
-              <th className={th}>Kategori</th>
+              <th className={th}>Barang</th>
+              <th className={`${th} hidden md:table-cell`}>Kategori</th>
               <th className={`${th} text-right`}>Stok</th>
-              <th className={`${th} text-right`}>Min.</th>
-              <th className={`${th} text-right`}>Laku/minggu</th>
-              <th className={`${th} text-right`}>Cukup untuk</th>
-              <th className={`${th} text-right`}>Harga jual</th>
+              <th className={`${th} hidden text-right md:table-cell`}>Minimum</th>
+              <th className={`${th} hidden text-right sm:table-cell`}>Laku per minggu</th>
+              <th className={`${th} text-right`}>Habis dalam</th>
+              <th className={`${th} hidden text-right sm:table-cell`}>Harga jual</th>
               <th className={th}>Status</th>
             </tr>
           }
@@ -58,17 +59,16 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
           {rows.map((r) => (
             <tr key={r.productId}>
               <td className={td}>
-                <p className="font-medium">{r.name}</p>
-                <p className="text-xs text-ink-faint">{r.sku}</p>
+                {r.name}
               </td>
-              <td className={`${td} text-ink-muted`}>{r.category}</td>
+              <td className={`${td} hidden text-ink-muted md:table-cell`}>{r.category}</td>
               <td className={tdNum}>
-                {r.qty} <span className="text-ink-faint">{r.unit}</span>
+                {angka(r.qty)} <span className="text-ink-faint">{r.unit}</span>
               </td>
-              <td className={tdNum}>{r.minStock}</td>
-              <td className={tdNum}>{r.avgWeeklySales}</td>
-              <td className={tdNum}>{r.daysOfCover === null ? "-" : `${r.daysOfCover} hari`}</td>
-              <td className={tdNum}>{rupiah(r.sellPrice)}</td>
+              <td className={`${tdNum} hidden md:table-cell`}>{angka(r.minStock)}</td>
+              <td className={`${tdNum} hidden sm:table-cell`}>{angka(r.avgWeeklySales)}</td>
+              <td className={tdNum}>{r.daysOfCover === null ? "-" : `${angka(r.daysOfCover)} hari`}</td>
+              <td className={`${tdNum} hidden sm:table-cell`}>{rupiah(r.sellPrice)}</td>
               <td className={td}>
                 <StockBadge status={r.status} />
               </td>

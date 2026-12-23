@@ -1,42 +1,36 @@
 import { redirect } from "next/navigation";
-import { ClipboardList, ShieldCheck, Route } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { loginDemo } from "@/app/actions";
+import { NotaTable, itemKey, type NotaItem } from "@/components/nota";
+import { primaryButton } from "@/components/ui";
+
+const SAMPLE: NotaItem[] = [
+  { productId: 1, productName: "Beras Premium 5 kg", unit: "karung", supplierId: 1, supplierName: "Toko Grosir Makmur Jaya", qty: 6, packSize: 1, unitCost: 67500, minOrder: 500000 },
+  { productId: 2, productName: "Minyak Goreng 2 L", unit: "pouch", supplierId: 1, supplierName: "Toko Grosir Makmur Jaya", qty: 12, packSize: 6, unitCost: 32100, minOrder: 500000 },
+];
 
 export default async function LoginPage() {
   if (await getSession()) redirect("/");
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md">
-        <p className="text-2xl font-semibold tracking-tight text-ink">Kulakin</p>
-        <p className="mt-1 text-sm text-ink-muted">Asisten kulakan untuk toko kelontong.</p>
-
-        <div className="mt-6 rounded-lg border border-line bg-surface p-6">
-          <h1 className="text-base font-semibold text-ink">Masuk ke toko demo</h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            Toko, produk, penjualan, dan supplier di dalamnya adalah data sintetis untuk keperluan demo.
-          </p>
-          <form action={loginDemo} className="mt-5">
-            <button className="w-full rounded-md bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-strong">
-              Masuk sebagai akun demo
-            </button>
-          </form>
-          <ul className="mt-6 space-y-3 text-sm text-ink-muted">
-            <li className="flex gap-2.5">
-              <ClipboardList size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden />
-              Beri tujuan, misalnya &quot;siapkan belanja minggu ini, budget Rp 1.500.000&quot;.
-            </li>
-            <li className="flex gap-2.5">
-              <Route size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden />
-              Agen menyusun rencana, membaca stok, penjualan, dan harga supplier, lalu membuat draft pesanan.
-            </li>
-            <li className="flex gap-2.5">
-              <ShieldCheck size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden />
-              Pesanan baru dikirim ke supplier setelah Anda setujui.
-            </li>
-          </ul>
-        </div>
+    <main className="mx-auto grid min-h-screen max-w-5xl items-center gap-10 px-5 py-10 md:grid-cols-2 md:gap-16">
+      <div>
+        <p className="text-5xl font-extrabold text-accent-strong">Kulakin</p>
+        <h1 className="mt-4 text-2xl leading-snug font-bold">Tulis budget kulakan minggu ini. Notanya disusunkan, Anda yang memutuskan.</h1>
+        <p className="mt-3 text-ink-muted">
+          Kulakin membaca stok, penjualan, dan harga supplier, lalu menghitung pesanan yang pas dengan uang yang ada. Pesanan baru dikirim setelah Anda setujui.
+        </p>
+        <form action={loginDemo} className="mt-6">
+          <button className={`${primaryButton} w-full sm:w-auto sm:px-8`}>Masuk ke toko demo</button>
+        </form>
+        <p className="mt-3 text-sm text-ink-muted">Tanpa daftar. Setiap pengunjung mendapat toko demo sendiri. Semua data di dalamnya buatan (sintetis).</p>
       </div>
-    </div>
+      <figure>
+        <div className="border border-nota-line border-b-0 bg-nota">
+          <p className="px-3 py-3 text-lg font-bold text-accent-strong">Nota pesanan</p>
+          <NotaTable items={SAMPLE} qty={Object.fromEntries(SAMPLE.map((i) => [itemKey(i), i.qty]))} />
+        </div>
+        <figcaption className="mt-2 text-sm text-ink-muted">Contoh nota yang menunggu persetujuan pemilik toko.</figcaption>
+      </figure>
+    </main>
   );
 }

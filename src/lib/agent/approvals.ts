@@ -7,11 +7,19 @@ import * as s from "@/db/schema";
 import { getTool } from "./tools";
 import { addStep } from "./runner";
 
+type Item = { product_id: number; supplier_id: number; qty: number };
+
 export type Decision =
-  | { decision: "approve"; editedItems?: { product_id: number; supplier_id: number; qty: number }[]; note?: string }
+  | { decision: "approve"; editedItems?: Item[]; note?: string }
   | { decision: "reject"; note?: string };
 
 export type DecideResult = { ok: true; status: string } | { ok: false; error: string; alreadyDecided?: boolean };
+
+// Compared by value: PostgreSQL jsonb does not keep key order, so comparing JSON text would always say "changed".
+function quantitiesChanged(a: Item[], b: Item[]) {
+  const text = (items: Item[]) => items.filter((i) => i.qty > 0).map((i) => `${i.supplier_id}:${i.product_id}:${i.qty}`).sort().join();
+  return text(a) !== text(b);
+}
 
 export async function decideAction(requestId: number, userId: number, storeId: number, d: Decision, baseUrl: string): Promise<DecideResult> {
   const [req] = await db
@@ -33,8 +41,11 @@ export async function decideAction(requestId: number, userId: number, storeId: n
     const parsed = tool.schema.safeParse(finalArgs);
     if (!parsed.success) return { ok: false, error: "Data yang diubah tidak valid." };
     finalArgs = parsed.data as Record<string, unknown>;
+    // Same rules as before asking: an edited order below the supplier minimum stays pending so the owner can fix it.
+    const problem = await tool.check?.({ storeId, userId, runId: req.r.runId, baseUrl }, finalArgs as never);
+    if (problem) return { ok: false, error: problem };
   }
-  const edited = d.decision === "approve" && !!d.editedItems && JSON.stringify(d.editedItems) !== JSON.stringify((req.r.args as { items?: unknown }).items);
+  const edited = d.decision === "approve" && !!d.editedItems && quantitiesChanged(d.editedItems, (req.r.args as { items?: Item[] }).items ?? []);
 
   // The atomic claim. Only one request can move it out of "pending".
   const [claimed] = await db

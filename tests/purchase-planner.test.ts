@@ -55,4 +55,27 @@ describe("planPurchase", () => {
     expect(d.lines).toHaveLength(0);
     expect(d.total).toBe(0);
   });
+
+  it("respects minimum orders: moves items to a supplier it can actually order from", () => {
+    // B is cheaper for product 1, but wants at least 2 million. A sells both with a reachable minimum.
+    const strict = offers.map((o) => ({ ...o, minOrder: o.supplierId === 11 ? 2_000_000 : 300_000 }));
+    const d = planPurchase({ products, offers: strict, budget: 1_000_000 });
+    expect(d.lines.length).toBeGreaterThan(0);
+    expect(d.lines.every((l) => l.supplierId === 10)).toBe(true);
+    expect(d.suppliers.every((s) => s.total >= s.minOrder)).toBe(true);
+    expect(d.combinationsBelowMinOrder).toBeGreaterThan(0);
+  });
+
+  it("explains itself when the budget is below every minimum order", () => {
+    const d = planPurchase({ products, offers: offers.map((o) => ({ ...o, minOrder: 900_000 })), budget: 500_000 });
+    expect(d.lines).toHaveLength(0);
+    expect(d.note).toMatch(/minimum order/);
+  });
+
+  it("reports the sales saved by the order", () => {
+    const d = planPurchase({ products, offers, budget: 5_000_000 });
+    // without an order: 18 pouches of oil (21 - 3) and 4 bags of sugar (14 - 10) cannot be sold
+    expect(d.lostSalesWithoutOrder).toBe(18 * 38000 + 4 * 18500);
+    expect(d.lostSalesWithOrder).toBe(0);
+  });
 });

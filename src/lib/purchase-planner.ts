@@ -2,8 +2,12 @@
 // Why not let the LLM do the math: money must be exact and repeatable. The agent decides WHEN to plan
 // and explains the result; this function decides the numbers.
 //
-// Rule of thumb used by small shops: keep enough stock for `coverDays` (default 14) of sales,
-// never below the product's minimum stock. Spend the budget on the most urgent items first.
+// How it works, in three steps:
+//   1. Need     – for each product: enough stock for `coverDays` of sales (default 14), never below its minimum.
+//   2. Baskets  – try every combination of suppliers. Inside a combination each product goes to its cheapest
+//                 supplier, and the budget is spent on the items that run out first.
+//   3. Choice   – drop combinations that break a supplier's minimum order, then keep the one that
+//                 leaves the least sales lost to empty shelves in the next 7 days.
 
 export type PlannerProduct = {
   productId: number;
@@ -26,6 +30,8 @@ export type PlannerOffer = {
   minOrder: number;
 };
 
+export type Urgency = "kritis" | "menipis" | "normal";
+
 export type DraftLine = {
   productId: number;
   productName: string;
@@ -35,7 +41,7 @@ export type DraftLine = {
   qty: number;
   unitCost: number;
   subtotal: number;
-  urgency: "kritis" | "menipis" | "normal";
+  urgency: Urgency;
   daysOfCoverNow: number | null;
   reason: string;
   partial: boolean;
@@ -50,8 +56,19 @@ export type Draft = {
   coverDays: number;
   lines: DraftLine[];
   deferred: DeferredLine[];
-  suppliers: { supplierId: number; supplierName: string; total: number; minOrder: number; belowMinOrder: boolean }[];
+  suppliers: { supplierId: number; supplierName: string; total: number; minOrder: number }[];
+  // Estimated sales lost in the next 7 days because shelves are empty, without and with this order.
+  lostSalesWithoutOrder: number;
+  lostSalesWithOrder: number;
+  combinationsChecked: number;
+  combinationsBelowMinOrder: number;
+  supplierChoice: string; // ready-made explanation, so the agent does not invent one
+  note?: string;
 };
+
+type Need = { product: PlannerProduct; daily: number; qty: number; daysOfCoverNow: number | null; urgency: Urgency };
+
+const MAX_SUPPLIERS = 8; // 2^8 = 256 combinations; keeps the search instant
 
 export function planPurchase(input: {
   products: PlannerProduct[];
@@ -64,109 +81,84 @@ export function planPurchase(input: {
   const coverDays = input.coverDays ?? 14;
   const budget = Math.max(0, Math.floor(input.budget));
 
-  type Candidate = Omit<DraftLine, "partial"> & { neededQty: number; packSize: number; velocity: number; minOrder: number };
-  const candidates: Candidate[] = [];
-  const deferred: DeferredLine[] = [];
-
+  // Step 1: what does the store need?
+  const needs: Need[] = [];
   for (const p of input.products) {
     if (input.onlyProductIds?.length && !input.onlyProductIds.includes(p.productId)) continue;
     if (input.excludeProductIds?.includes(p.productId)) continue;
-
     const daily = p.avgWeeklySales / 7;
-    const target = Math.max(p.minStock, Math.ceil(daily * coverDays));
-    const needed = target - p.qty - p.incomingQty;
-    if (needed <= 0) continue;
+    const qty = Math.max(p.minStock, Math.ceil(daily * coverDays)) - p.qty - p.incomingQty;
+    if (qty <= 0) continue;
+    const daysOfCoverNow = daily > 0 ? Math.round(((p.qty + p.incomingQty) / daily) * 10) / 10 : null;
+    needs.push({ product: p, daily, qty, daysOfCoverNow, urgency: urgencyOf(p.qty + p.incomingQty, daysOfCoverNow) });
+  }
+  // Runs out first = bought first. Ties: the product that earns more per week.
+  needs.sort(
+    (a, b) =>
+      (a.daysOfCoverNow ?? 999) - (b.daysOfCoverNow ?? 999) ||
+      b.product.avgWeeklySales * b.product.sellPrice - a.product.avgWeeklySales * a.product.sellPrice,
+  );
 
-    const offers = input.offers.filter((o) => o.productId === p.productId && o.inStock).sort((a, b) => a.unitCost - b.unitCost);
-    const best = offers[0];
-    if (!best) {
-      deferred.push({ productId: p.productId, productName: p.name, neededQty: needed, estimatedCost: 0, reason: "Tidak ada supplier yang punya stok." });
+  const offers = input.offers.filter((o) => o.inStock);
+  const supplierIds = [...new Set(offers.map((o) => o.supplierId))].slice(0, MAX_SUPPLIERS);
+
+  // Steps 2 and 3: try every supplier combination, keep the best valid one.
+  let best: Basket | null = null;
+  let checked = 0;
+  let belowMin = 0;
+  for (let mask = 1; mask < 1 << supplierIds.length; mask++) {
+    const allowed = new Set(supplierIds.filter((_, i) => mask & (1 << i)));
+    const basket = fillBasket(needs, offers.filter((o) => allowed.has(o.supplierId)), budget, coverDays);
+    checked++;
+    if (basket.suppliers.some((s) => s.total < s.minOrder)) {
+      belowMin++;
       continue;
     }
-
-    const qty = Math.ceil(needed / best.packSize) * best.packSize;
-    const daysOfCoverNow = daily > 0 ? Math.round(((p.qty + p.incomingQty) / daily) * 10) / 10 : null;
-    const urgency = p.qty <= 0 || (daysOfCoverNow !== null && daysOfCoverNow < 3) ? "kritis" : daysOfCoverNow !== null && daysOfCoverNow < 7 ? "menipis" : "normal";
-
-    candidates.push({
-      productId: p.productId,
-      productName: p.name,
-      unit: p.unit,
-      supplierId: best.supplierId,
-      supplierName: best.supplierName,
-      qty,
-      unitCost: best.unitCost,
-      subtotal: qty * best.unitCost,
-      urgency,
-      daysOfCoverNow,
-      neededQty: needed,
-      packSize: best.packSize,
-      velocity: p.avgWeeklySales * p.sellPrice,
-      minOrder: best.minOrder,
-      reason:
-        daysOfCoverNow === null
-          ? `Stok di bawah minimum (${p.qty}/${p.minStock}).`
-          : `Stok cukup ${daysOfCoverNow} hari, laku ±${p.avgWeeklySales}/minggu. Target ${coverDays} hari.`,
-    });
+    basket.lostSales = lostSalesNext7Days(input.products, basket.bought);
+    if (!best || basket.lostSales < best.lostSales || (basket.lostSales === best.lostSales && basket.total < best.total)) best = basket;
   }
 
-  // Most urgent first (fewest days of stock left); ties broken by sales value per week.
-  candidates.sort((a, b) => (a.daysOfCoverNow ?? 0) - (b.daysOfCoverNow ?? 0) || b.velocity - a.velocity);
-
-  // Two passes so a small budget is not spent on one product:
-  //   pass 1 gives every item enough for ~7 days (the most urgent first),
-  //   pass 2 tops items up to the full target with whatever budget is left.
-  const firstPassDays = Math.min(7, coverDays);
-  const products = new Map(input.products.map((p) => [p.productId, p]));
-  const bought = new Map<number, number>(); // productId -> qty
-  let remaining = budget;
-
-  const buyUpTo = (c: Candidate, targetQty: number, allowPartial: boolean) => {
-    const have = bought.get(c.productId) ?? 0;
-    const want = Math.max(0, targetQty - have);
-    if (want === 0) return;
-    const packCost = c.unitCost * c.packSize;
-    const fullPacks = Math.ceil(want / c.packSize);
-    const packs = fullPacks * packCost <= remaining ? fullPacks : allowPartial ? Math.floor(remaining / packCost) : 0;
-    if (packs <= 0) return;
-    bought.set(c.productId, have + packs * c.packSize);
-    remaining -= packs * packCost;
-  };
-
-  for (const c of candidates) {
-    const p = products.get(c.productId)!;
-    const daily = p.avgWeeklySales / 7;
-    const shortFor7Days = Math.max(p.minStock, Math.ceil(daily * firstPassDays)) - p.qty - p.incomingQty;
-    buyUpTo(c, Math.min(c.qty, Math.max(0, shortFor7Days)), c.urgency !== "normal");
-  }
-  for (const c of candidates) buyUpTo(c, c.qty, c.urgency !== "normal");
-
+  const bought = best?.bought ?? new Map<number, number>();
   const lines: DraftLine[] = [];
-  for (const c of candidates) {
-    const qty = bought.get(c.productId) ?? 0;
-    if (qty > 0) {
-      const partial = qty < c.qty;
-      lines.push({ ...strip(c), qty, subtotal: qty * c.unitCost, partial, reason: partial ? `${c.reason} Dibeli sebagian karena budget.` : c.reason });
+  const deferred: DeferredLine[] = [];
+  for (const n of needs) {
+    const p = n.product;
+    const got = bought.get(p.productId) ?? 0;
+    const offer = best?.offerOf.get(p.productId) ?? cheapest(offers, p.productId);
+    if (!offer) {
+      deferred.push({ productId: p.productId, productName: p.name, neededQty: n.qty, estimatedCost: 0, reason: "Tidak ada supplier yang punya stok." });
+      continue;
     }
-    if (qty < c.qty) {
+    const target = Math.ceil(n.qty / offer.packSize) * offer.packSize;
+    if (got > 0) {
+      lines.push({
+        productId: p.productId,
+        productName: p.name,
+        unit: p.unit,
+        supplierId: offer.supplierId,
+        supplierName: offer.supplierName,
+        qty: got,
+        unitCost: offer.unitCost,
+        subtotal: got * offer.unitCost,
+        urgency: n.urgency,
+        daysOfCoverNow: n.daysOfCoverNow,
+        partial: got < target,
+        reason: n.daysOfCoverNow === null ? `Stok ${p.qty}, minimum ${p.minStock}.` : `Stok cukup ${n.daysOfCoverNow} hari, laku ${p.avgWeeklySales} per minggu.`,
+      });
+    }
+    if (got < target) {
       deferred.push({
-        productId: c.productId,
-        productName: c.productName,
-        neededQty: c.qty - qty,
-        estimatedCost: (c.qty - qty) * c.unitCost,
-        reason: qty > 0 ? "Sisa kebutuhan ditunda karena budget." : "Ditunda karena budget tidak cukup.",
+        productId: p.productId,
+        productName: p.name,
+        neededQty: target - got,
+        estimatedCost: (target - got) * offer.unitCost,
+        reason: got > 0 ? "Sisa kebutuhan menunggu budget berikutnya." : "Tidak masuk budget atau minimum order supplier.",
       });
     }
   }
-  const bySupplier = new Map<number, { supplierId: number; supplierName: string; total: number; minOrder: number }>();
-  for (const l of lines) {
-    const minOrder = candidates.find((c) => c.productId === l.productId)?.minOrder ?? 0;
-    const cur = bySupplier.get(l.supplierId) ?? { supplierId: l.supplierId, supplierName: l.supplierName, total: 0, minOrder };
-    cur.total += l.subtotal;
-    bySupplier.set(l.supplierId, cur);
-  }
 
-  const total = lines.reduce((s, l) => s + l.subtotal, 0);
+  const total = best?.total ?? 0;
+  const without = lostSalesNext7Days(input.products, new Map());
   return {
     budget,
     total,
@@ -174,12 +166,80 @@ export function planPurchase(input: {
     coverDays,
     lines,
     deferred,
-    suppliers: [...bySupplier.values()].map((s) => ({ ...s, belowMinOrder: s.total < s.minOrder })),
+    suppliers: best?.suppliers ?? [],
+    lostSalesWithoutOrder: without,
+    lostSalesWithOrder: best ? best.lostSales : without,
+    combinationsChecked: checked,
+    combinationsBelowMinOrder: belowMin,
+    supplierChoice: `Dari ${checked} kombinasi supplier, ${belowMin} gugur karena tidak mencapai minimum order. Yang dipilih paling menekan penjualan hilang minggu ini.`,
+    note:
+      lines.length > 0
+        ? undefined
+        : needs.length === 0
+          ? "Stok semua barang masih cukup, tidak perlu belanja."
+          : "Budget ini belum mencapai minimum order supplier mana pun.",
+  };
+}
+
+export function urgencyOf(available: number, daysOfCover: number | null): Urgency {
+  if (available <= 0 || (daysOfCover !== null && daysOfCover < 3)) return "kritis";
+  return daysOfCover !== null && daysOfCover < 7 ? "menipis" : "normal";
+}
+
+export function lostSalesNext7Days(products: PlannerProduct[], bought: Map<number, number>): number {
+  return products.reduce((sum, p) => {
+    const missing = p.avgWeeklySales - p.qty - p.incomingQty - (bought.get(p.productId) ?? 0);
+    return sum + Math.max(0, Math.round(missing)) * p.sellPrice;
+  }, 0);
+}
+
+type Basket = {
+  bought: Map<number, number>; // productId -> qty
+  offerOf: Map<number, PlannerOffer>;
+  total: number;
+  suppliers: { supplierId: number; supplierName: string; total: number; minOrder: number }[];
+  lostSales: number;
+};
+
+function cheapest(offers: PlannerOffer[], productId: number) {
+  return offers.filter((o) => o.productId === productId).sort((a, b) => a.unitCost - b.unitCost)[0];
+}
+
+// Spends the budget in rounds, so a small budget is not swallowed by one product:
+// first everything gets 3 days of stock, then 7 days, then the full target.
+function fillBasket(needs: Need[], offers: PlannerOffer[], budget: number, coverDays: number): Basket {
+  const bought = new Map<number, number>();
+  const offerOf = new Map<number, PlannerOffer>();
+  let remaining = budget;
+
+  const buyUpTo = (n: Need, targetQty: number) => {
+    const id = n.product.productId;
+    const offer = offerOf.get(id) ?? cheapest(offers, id);
+    if (!offer) return;
+    offerOf.set(id, offer);
+    const have = bought.get(id) ?? 0;
+    const packCost = offer.unitCost * offer.packSize;
+    const wanted = Math.ceil(Math.max(0, targetQty - have) / offer.packSize);
+    const affordable = Math.floor(remaining / packCost);
+    // Buying part of the need only makes sense for items that are about to run out.
+    const packs = wanted <= affordable ? wanted : n.urgency !== "normal" ? affordable : 0;
+    if (packs <= 0) return;
+    bought.set(id, have + packs * offer.packSize);
+    remaining -= packs * packCost;
   };
 
-  function strip(c: Candidate): Omit<DraftLine, "partial"> {
-    const { neededQty: _n, packSize: _p, velocity: _v, minOrder: _m, ...rest } = c;
-    void _n; void _p; void _v; void _m;
-    return rest;
+  for (const days of [3, 7]) {
+    if (days >= coverDays) continue;
+    for (const n of needs) buyUpTo(n, Math.ceil(n.daily * days) - n.product.qty - n.product.incomingQty);
   }
+  for (const n of needs) buyUpTo(n, n.qty);
+
+  const suppliers = new Map<number, Basket["suppliers"][number]>();
+  for (const [id, qty] of bought) {
+    const o = offerOf.get(id)!;
+    const cur = suppliers.get(o.supplierId) ?? { supplierId: o.supplierId, supplierName: o.supplierName, total: 0, minOrder: o.minOrder };
+    cur.total += qty * o.unitCost;
+    suppliers.set(o.supplierId, cur);
+  }
+  return { bought, offerOf, total: budget - remaining, suppliers: [...suppliers.values()], lostSales: 0 };
 }

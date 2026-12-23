@@ -27,6 +27,7 @@ export const stores = pgTable("stores", {
   ownerId: integer("owner_id").references(() => users.id).notNull(),
   city: text("city").notNull(),
   notifyContact: text("notify_contact"), // mock WhatsApp target (dummy number)
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(), // old demo stores are cleaned up
 });
 
 export const products = pgTable("products", {
@@ -61,6 +62,7 @@ export const sales = pgTable(
 
 export const suppliers = pgTable("suppliers", {
   id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
   name: text("name").notNull(),
   city: text("city").notNull(),
   leadTimeDays: integer("lead_time_days").notNull(),

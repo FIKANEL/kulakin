@@ -1,20 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, IBM_Plex_Mono } from "next/font/google";
+import { Work_Sans } from "next/font/google";
 import "./globals.css";
 
-const dmSans = DM_Sans({ variable: "--font-dm-sans", subsets: ["latin"] });
-const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
+// Work Sans: plain zeros and equal-width digits, so prices line up in the order form.
+const body = Work_Sans({ variable: "--font-body", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Kulakin — Asisten kulakan toko kelontong",
-  description: "Agen AI yang menyusun belanja stok sesuai budget, dengan persetujuan pemilik toko sebelum pesanan dikirim.",
+  title: "Kulakin: asisten kulakan toko kelontong",
+  description: "Agen AI yang menyusun belanja stok sesuai budget. Pesanan baru dikirim setelah pemilik toko menyetujui.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="id" className={`${dmSans.variable} ${plexMono.variable} h-full antialiased`}>
+    <html lang="id" className={`${body.variable} h-full antialiased`}>
       <body className="min-h-full">{children}</body>
     </html>
   );

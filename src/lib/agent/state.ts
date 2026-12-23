@@ -2,7 +2,7 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
-import { pricePoItems, getTool } from "./tools";
+import { pricePoItems, getTool, lastDraft } from "./tools";
 
 export type TraceEntry =
   | { type: "goal"; seq: number; text: string; at: string }
@@ -39,7 +39,11 @@ export type ApprovalCard = {
     packSize: number;
     unitCost: number;
     subtotal: number;
+    minOrder: number;
   }[];
+  budget?: number;
+  // Estimated sales lost to empty shelves in the next 7 days, without and with this order.
+  lostSales?: { without: number; with: number };
   message?: string;
 };
 
@@ -101,7 +105,7 @@ export async function getRunState(runId: number, storeId: number) {
     };
     const args = (r.finalArgs ?? r.args) as { items?: { product_id: number; supplier_id: number; qty: number }[]; message?: string };
     if (r.toolName === "submit_purchase_order" && args.items) {
-      const { priced } = await pricePoItems(args.items);
+      const { priced } = await pricePoItems(storeId, args.items);
       card.items = priced.map((i) => ({
         productId: i.product_id,
         productName: i.productName,
@@ -112,7 +116,13 @@ export async function getRunState(runId: number, storeId: number) {
         packSize: i.packSize,
         unitCost: i.unitCost,
         subtotal: i.subtotal,
+        minOrder: i.minOrder,
       }));
+      const draft = await lastDraft(runId);
+      if (draft) {
+        card.budget = draft.budget;
+        card.lostSales = { without: draft.lostSalesWithoutOrder, with: draft.lostSalesWithOrder };
+      }
     }
     if (args.message) card.message = args.message;
     approvals.push(card);

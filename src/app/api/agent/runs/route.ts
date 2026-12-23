@@ -8,7 +8,9 @@ import { requireSession, badRequest } from "@/lib/api";
 import { createRun } from "@/lib/agent/runner";
 import { listRuns } from "@/lib/agent/state";
 
-const RUNS_PER_HOUR = 30; // protects the LLM quota on a public demo
+// Protects the LLM quota on a public demo: per visitor, and for all visitors together.
+const RUNS_PER_HOUR = 30;
+const RUNS_PER_HOUR_TOTAL = Number(process.env.AGENT_RUNS_PER_HOUR_TOTAL ?? 200);
 
 export async function POST(req: Request) {
   const { session, res } = await requireSession();
@@ -17,11 +19,11 @@ export async function POST(req: Request) {
   const body = z.object({ goal: z.string().trim().min(3).max(500) }).safeParse(await req.json().catch(() => null));
   if (!body.success) return badRequest("Tujuan harus diisi (3-500 karakter).");
 
-  const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
+  const [{ n, all }] = await db
+    .select({ n: sql<number>`(count(*) filter (where ${s.agentRuns.storeId} = ${session.storeId}))::int`, all: sql<number>`count(*)::int` })
     .from(s.agentRuns)
-    .where(and(eq(s.agentRuns.storeId, session.storeId), gt(s.agentRuns.createdAt, sql`now() - interval '1 hour'`)));
-  if (n >= RUNS_PER_HOUR) return badRequest("Batas demo tercapai (30 tugas per jam). Coba lagi nanti.", 429);
+    .where(gt(s.agentRuns.createdAt, sql`now() - interval '1 hour'`));
+  if (n >= RUNS_PER_HOUR || all >= RUNS_PER_HOUR_TOTAL) return badRequest("Batas pemakaian demo per jam sudah tercapai. Coba lagi beberapa menit lagi.", 429);
 
   const busy = await db
     .select({ id: s.agentRuns.id })

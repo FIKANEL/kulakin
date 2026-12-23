@@ -104,6 +104,8 @@ async function handleCall(run: typeof s.agentRuns.$inferSelect, call: ToolCall, 
   if (tool.risk === "WRITE") {
     // APPROVAL GATE: never execute. Store the request and stop the run.
     try {
+      const problem = await tool.check?.(ctx, parsed.data);
+      if (problem) throw new Error(problem);
       const preview = await tool.preview!(ctx, parsed.data);
       await db.insert(s.actionRequests).values({
         runId: run.id,
@@ -206,6 +208,10 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
       .where(eq(s.agentRuns.id, runId));
 
     if (result.toolCalls.length === 0) {
+      // The model sometimes forgets to tick a step. Close open ones, so a finished task never shows work in progress.
+      const refused = steps.some((st) => st.kind === "approval_decision" && (st.payload as { decision?: string }).decision === "reject");
+      const [{ plan }] = await db.select({ plan: s.agentRuns.plan }).from(s.agentRuns).where(eq(s.agentRuns.id, runId));
+      await db.update(s.agentRuns).set({ plan: settlePlan(plan, refused) }).where(eq(s.agentRuns.id, runId));
       return finish(runId, { status: "completed", finalMessage: result.text ?? "" });
     }
 
@@ -219,6 +225,12 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
     await addStep(runId, { kind: "error", payload: { message: msg } });
     return finish(runId, { status: "failed", errorMessage: msg });
   }
+}
+
+// A step still "in_progress" was started. It is done, unless it is the last thing the agent tried and the owner said no.
+export function settlePlan(plan: s.PlanStep[], refused: boolean): s.PlanStep[] {
+  const lastDone = plan.findLastIndex((st) => st.status === "done");
+  return plan.map((st, i) => (st.status === "in_progress" ? { ...st, status: refused && i > lastDone ? "skipped" : "done" } : st));
 }
 
 export async function createRun(input: { storeId: number; userId: number; goal: string }) {

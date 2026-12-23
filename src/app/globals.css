@@ -1,27 +1,31 @@
 @import "tailwindcss";
 
-/* Flat, calm palette: warm neutrals + one green accent. No gradients, no emoji. */
+/* Visual idea: the carbon-copy receipt book ("nota kontan") every warung already uses.
+   Paper-grey page, ink-blue as the only accent, and receipt-pink reserved for one thing:
+   an order that waits for the owner's approval. Flat colors only. */
 @theme {
-  --color-canvas: #f6f4ef;
+  --color-canvas: #f2f1ed;
   --color-surface: #ffffff;
-  --color-sunken: #efece5;
-  --color-line: #e2ddd3;
-  --color-line-strong: #cfc8bb;
-  --color-ink: #1f1d1a;
-  --color-ink-muted: #615c54;
-  --color-ink-faint: #8a847a;
-  --color-accent: #2d6a4f;
-  --color-accent-strong: #235641;
-  --color-accent-soft: #e3efe8;
-  --color-warn: #9a5b07;
-  --color-warn-soft: #faefdc;
-  --color-danger: #a83a2a;
-  --color-danger-soft: #f8e5e1;
-  --color-info: #2f5d8a;
-  --color-info-soft: #e4edf6;
+  --color-sunken: #eae9e3;
+  --color-line: #dbd9d1;
+  --color-line-strong: #b5b2a7;
+  --color-ink: #1b1c22;
+  --color-ink-muted: #52535d;
+  --color-ink-faint: #686973;
+  --color-accent: #23408e;
+  --color-accent-strong: #1a3170;
+  --color-accent-soft: #e5e9f5;
+  --color-ok: #28633f;
+  --color-ok-soft: #e1eee5;
+  --color-warn: #7d5200;
+  --color-warn-soft: #f7ebcf;
+  --color-danger: #a92a1f;
+  --color-danger-soft: #f8e1dd;
+  --color-nota: #fbe6e8;
+  --color-nota-line: #8f9fce;
 
-  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
 html,
@@ -32,7 +36,6 @@ body {
 
 body {
   font-family: var(--font-sans);
-  font-feature-settings: "tnum" 1; /* aligned digits for money columns */
 }
 
 :focus-visible {
@@ -43,4 +46,17 @@ body {
 /* Grid children default to min-width:auto, which lets wide content (tables, code) stretch the page on phones. */
 .grid > * {
   min-width: 0;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation: none;
+  }
 }
