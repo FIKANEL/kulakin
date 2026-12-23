@@ -9,7 +9,7 @@ mencatat stok & keuangan secara manual, dan sering kehabisan barang laku atau ke
 ## Masalah
 Keputusan restock diambil dari ingatan, bukan data. Waktu habis untuk cek stok, membandingkan harga supplier,
 dan menyusun pesanan. Akibatnya penjualan hilang (stok kosong) dan modal mengendap di barang lambat.
-Data pendukung: lihat `docs/RESEARCH.md` (diisi di Tahap 4, tidak boleh mengarang angka).
+Data pendukung: lihat `docs/RESEARCH.md`.
 
 ## Fitur (in scope)
 1. **Asisten Kulakan (agen inti)** — terima tujuan tingkat tinggi ("siapkan belanja minggu ini, budget Rp 1.500.000"),
@@ -43,6 +43,6 @@ Data pendukung: lihat `docs/RESEARCH.md` (diisi di Tahap 4, tidak boleh mengaran
 ## Out of scope
 - Kirim WhatsApp sungguhan (notifikasi = mock webhook, log di UI).
 - Integrasi supplier/grosir nyata (pakai mock supplier API internal).
-- Pembayaran nyata, multi-toko, multi-user selain akun demo.
+- Pembayaran nyata dan akun pengguna sungguhan (setiap pengunjung mendapat satu toko demo).
 - Fitur "turunkan harga" & "rekap untung kirim ke WA" hanya dikerjakan kalau alur inti sudah stabil (stretch goal).
 - Aplikasi mobile native.

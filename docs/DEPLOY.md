@@ -5,10 +5,12 @@ Langkah yang butuh login akun (Neon, Vercel) harus dilakukan pemilik akun.
 ## 1. Database Neon
 1. Buat project di https://neon.tech, region terdekat (Singapore).
 2. Salin **pooled connection string**, contoh `postgres://...-pooler.../neondb?sslmode=require`.
-3. Dari laptop, jalankan migrasi dan seed ke Neon **tanpa** menyimpan URL di file:
+3. Dari laptop, jalankan migrasi ke Neon **tanpa** menyimpan URL di file:
    ```powershell
-   $env:DATABASE_URL="<connection string Neon>"; npx drizzle-kit migrate; npx tsx scripts/seed.ts; Remove-Item Env:DATABASE_URL
+   $env:DATABASE_URL="<connection string Neon>"; npx drizzle-kit migrate; Remove-Item Env:DATABASE_URL
    ```
+
+   Seed tidak perlu. Tombol masuk membuat toko demo untuk setiap pengunjung. **Jangan** jalankan `npm run db:seed` ke production: perintah itu mengosongkan semua tabel dulu.
 
 ## 2. Vercel
 1. https://vercel.com → Add New Project → import `FIKANEL/kulakin`.
@@ -16,12 +18,12 @@ Langkah yang butuh login akun (Neon, Vercel) harus dilakukan pemilik akun.
    - `DATABASE_URL` = connection string Neon
    - `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`
    - `AUTH_SECRET` = string acak baru (jangan sama dengan lokal)
-   - opsional: `GEMINI_FALLBACK_MODEL`, `GEMINI_FALLBACK_API_KEY`
-3. Deploy. Buka URL, lalu klik **Masuk sebagai akun demo**.
+   - opsional: `AGENT_RUNS_PER_HOUR_TOTAL`, `GEMINI_FALLBACK_MODEL`, `GEMINI_FALLBACK_API_KEY`
+3. Deploy. Buka URL, lalu klik **Masuk ke toko demo**.
 
 ## 3. Cek sebelum submit (dari browser incognito, seperti juri)
-- [ ] Login demo satu klik berhasil
-- [ ] Alur restock sampai kartu approval muncul
+- [ ] Masuk ke toko demo berhasil, juga dari dua perangkat sekaligus
+- [ ] Alur restock sampai nota menunggu persetujuan muncul
 - [ ] Setujui, lalu PO terkirim dan muncul di Ringkasan + Riwayat
 - [ ] Reset data demo berhasil
 - [ ] Dibuka dari HP lewat QR poster

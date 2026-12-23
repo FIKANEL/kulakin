@@ -34,10 +34,10 @@ src/
     masuk/            halaman login demo satu klik
     api/agent/        API agen: buat run, advance, keputusan approval
     api/mock-supplier/  mock API supplier (katalog + terima PO lewat webhook)
-    actions.ts        server action: login, logout, reset demo, simulasi gangguan
+    actions.ts        server action: masuk (membuat toko demo), keluar, reset, uji gangguan
   db/
     schema.ts         semua tabel
-    seed.ts           data sintetis deterministik (dipakai juga oleh tombol Reset)
+    seed.ts           toko demo sintetis: dibuat saat masuk, dipulihkan saat Reset
   lib/
     agent/
       tools.ts        registry tool + kelas risiko
@@ -46,7 +46,7 @@ src/
       prompt.ts       system prompt
       state.ts        bentuk data untuk UI (rencana, trace, kartu approval)
     llm/              adapter Gemini + retry/fallback
-    purchase-planner.ts  algoritma draft PO (deterministik)
+    purchase-planner.ts  penghitung pesanan (deterministik)
     store-data.ts     query stok/penjualan/supplier (dipakai UI dan tool agen)
 tests/                unit + integration test
 drizzle/              file migrasi SQL
@@ -60,6 +60,7 @@ erDiagram
   stores ||--o{ products : menjual
   products ||--|| inventory : stok
   products ||--o{ sales : terjual
+  stores ||--o{ suppliers : langganan
   suppliers ||--o{ supplier_prices : menawarkan
   products ||--o{ supplier_prices : ditawarkan
   stores ||--o{ purchase_orders : membuat
@@ -73,7 +74,8 @@ erDiagram
 
 Catatan desain:
 - **Uang disimpan sebagai integer Rupiah**, tidak ada desimal, supaya tidak ada error pembulatan.
-- **`agent_steps` adalah sumber kebenaran** untuk satu run. Riwayat percakapan ke LLM dan tampilan Agent Trace sama-sama dibangun ulang dari tabel ini. Akibatnya run bisa berhenti di approval dan dilanjutkan kapan saja, bahkan di server lain.
+- **`agent_steps` adalah sumber kebenaran** untuk satu run. Riwayat percakapan ke LLM dan tampilan Jejak agen sama-sama dibangun ulang dari tabel ini. Akibatnya run bisa berhenti di approval dan dilanjutkan kapan saja, bahkan di server lain.
+- **Satu pengunjung, satu toko.** Tombol masuk membuat baris `stores` baru beserta produk, supplier, dan penjualannya. Semua query disaring dengan `store_id`, jadi pengunjung tidak bisa melihat, menyetujui, atau mereset toko orang lain.
 - **`action_requests.idempotency_key` unik**, dan `supplier_inbox.idempotency_key` juga unik. Dua lapis pengaman supaya satu PO tidak terkirim dua kali.
 
 ## 4. Kenapa agen dijalankan per langkah
@@ -92,11 +94,12 @@ Satu run hanya boleh dimajukan oleh satu request pada satu waktu (kolom `locked_
 | Agen menjalankan aksi berisiko tanpa izin | Tool kelas WRITE tidak pernah dieksekusi oleh runner. Runner hanya membuat `action_request` |
 | Prompt injection di data (nama produk, catatan supplier) | Selain diberi tahu di prompt, jaminannya struktural: aksi WRITE tetap butuh klik manusia. Diuji di test skenario 8 |
 | Angka uang dari LLM salah | Harga dan total dihitung ulang dari DB saat preview dan saat eksekusi. LLM tidak pernah menentukan harga |
+| Agen mengajukan pesanan di atas budget atau di bawah minimum order | Ditolak di kode sebelum sampai ke pemilik. Jumlah yang diubah pemilik diperiksa dengan aturan minimum order dan kelipatan yang sama, dan mock supplier juga menolaknya (422) |
 | Double-click "Setujui" | `UPDATE ... WHERE status = 'pending'` atomik, plus idempotency key di webhook supplier |
-| Model lambat / error / kuota habis | Timeout 45 dtk, retry 1x, fallback model opsional via env var |
+| Model lambat / error / kuota habis | Timeout 17 dtk, retry 1x, lalu model cadangan. Tiga percobaan muat dalam batas 60 dtk Vercel |
 | Agen berputar terus | Batas 12 langkah dan batas token per tugas |
 | Tool error | Error dikembalikan ke model sebagai hasil, bukan crash |
-| Kuota LLM habis karena pengunjung publik | Maksimal 30 tugas per jam per toko |
+| Kuota LLM habis karena pengunjung publik | Maksimal 30 tugas per jam per pengunjung dan 200 per jam untuk semua |
 | Webhook palsu ke mock supplier | Tanda tangan HMAC-SHA256 |
 
 ## 6. Lingkungan

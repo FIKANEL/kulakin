@@ -2,11 +2,11 @@
 
 **Agen AI untuk belanja stok (kulakan) toko kelontong, dengan persetujuan pemilik sebelum pesanan dikirim.**
 
-Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, budget Rp 1.500.000"*. Agen menyusun rencana, membaca stok, penjualan, dan harga supplier secara otomatis, menghitung pesanan paling optimal terhadap budget, lalu **berhenti dan meminta persetujuan** sebelum mengirim purchase order ke supplier.
+Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, budget Rp 1.500.000"*. Agen menyusun rencana, membaca stok, penjualan, dan harga supplier secara otomatis, menghitung pesanan yang muat di budget dan memenuhi minimum order supplier, lalu **berhenti dan meminta persetujuan** sebelum mengirim purchase order.
 
-> Tech League 2026 — GDGoC IPB · Cabang Software Development · Tema "Agentic Era: Human-AI Collaboration in the Digital Economy"
+> Tech League 2026, GDGoC IPB, cabang Software Development. Tema "Agentic Era: Human-AI Collaboration in the Digital Economy"
 >
-> **Tim Duo Trio** — M. Fikkan El Haq (ketua) & Muhammad Rifat Fawaz · D4 Manajemen Informatika, Universitas Negeri Surabaya
+> **Tim Duo Trio:** M. Fikkan El Haq (ketua) dan Muhammad Rifat Fawaz, D4 Manajemen Informatika, Universitas Negeri Surabaya
 >
 > Demo: `https://<isi-url-vercel>` · Video: `<isi-link>`
 
@@ -16,12 +16,12 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 
 ## Key Features
 
-- **Asisten kulakan (agen AI)** — menerima tujuan tingkat tinggi, memecahnya jadi rencana 3–6 langkah yang tampil sebagai checklist hidup, lalu mengeksekusi langkah satu per satu lewat *function calling*.
-- **Tool calling nyata** — query database (stok, penjualan 4–10 minggu, harga 4 supplier), algoritma draft PO deterministik, webhook HTTP bertanda tangan HMAC ke API supplier, dan notifikasi WhatsApp (simulasi).
-- **Approval gate (human-in-the-loop)** — aksi yang mengirim pesanan, memakai uang, atau menghubungi pihak luar tidak pernah dijalankan otomatis. Pemilik bisa menyetujui, **mengubah jumlah lalu menyetujui**, atau menolak dengan alasan.
-- **Agent Trace** — setiap tool call bisa dibuka: input, output, durasi, kelas risiko, dan keputusan manusia.
-- **Aman untuk uang** — harga dan total selalu dihitung ulang dari database (bukan dari LLM), idempotency mencegah PO terkirim dua kali, dan semua keputusan masuk audit log.
-- **Dasbor toko** — ringkasan, stok (habis/menipis/aman/berlebih), tren penjualan, perbandingan harga supplier, riwayat aksi.
+- **Asisten kulakan.** Agen memecah tujuan menjadi rencana 3–6 langkah yang tercentang sendiri, lalu mengerjakannya lewat *function calling*.
+- **Nota yang menunggu persetujuan.** Pesanan tampil sebagai nota (Banyaknya, Nama barang, Harga, Jumlah). Pemilik bisa menyetujui, mengubah jumlah dulu, atau menolak. Tidak ada yang terkirim sebelum itu.
+- **Hitungan yang bisa dites.** Algoritma deterministik mencoba semua kombinasi supplier, membuang yang melanggar minimum order, lalu memilih yang paling menekan penjualan hilang minggu ini. Model bahasa tidak pernah menghitung uang.
+- **Jejak agen.** Setiap tool bisa dibuka: input, output, dan durasinya. Keputusan pemilik ikut tercatat di audit log.
+- **Aman dari kirim ganda.** Klaim atomik di database dan *idempotency key* di webhook. Harga selalu dihitung ulang dari database.
+- **Toko demo per pengunjung.** Setiap orang yang masuk mendapat toko sendiri, jadi uji coba satu juri tidak mengganggu juri lain.
 
 ## Tech Stack
 
@@ -38,7 +38,7 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 | Validasi | zod | 4.6.7 | MIT |
 | Test | vitest | 5.1.2 | MIT |
 | Database | PostgreSQL | 17 | PostgreSQL License |
-| Hosting | Vercel (app), Neon (database) | — | layanan |
+| Hosting | Vercel (app), Neon (database) | - | layanan |
 
 Model default: `gemini-3.5-flash-lite` (bisa diganti lewat `GEMINI_MODEL`). Arsitektur lengkap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Alur agen: [docs/AGENT_FLOW.md](docs/AGENT_FLOW.md).
 
@@ -63,6 +63,7 @@ Salin `.env.example` menjadi `.env.local`, lalu isi.
 | `GEMINI_FALLBACK_API_KEY` | Tidak | Key terpisah untuk model cadangan |
 | `AUTH_SECRET` | Ya | String acak ≥16 karakter, untuk menandatangani cookie sesi dan webhook |
 | `AGENT_MAX_STEPS` | Tidak | Batas giliran model per tugas, default 12 |
+| `AGENT_RUNS_PER_HOUR_TOTAL` | Tidak | Batas tugas agen per jam untuk semua pengunjung, default 200 (per pengunjung 30) |
 | `APP_URL` | Tidak | URL publik aplikasi. Default: origin request |
 | `TEST_DATABASE_URL` | Untuk test | Database terpisah khusus test. **Jangan** pakai database demo |
 
@@ -75,7 +76,7 @@ npm install
 cp .env.example .env.local      # lalu isi nilainya
 
 npm run db:migrate              # buat tabel
-npm run db:seed                 # isi data demo sintetis
+npm run db:seed                 # opsional: tombol masuk sudah membuat toko demo sendiri
 npm run dev                     # http://localhost:3000
 ```
 
@@ -92,26 +93,22 @@ Deploy ke Vercel + Neon: lihat [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Usage Example
 
-1. Buka aplikasi, klik **Masuk sebagai akun demo**.
-2. Di **Ringkasan**, lihat produk yang stoknya kritis.
-3. Buka **Asisten**, tulis: `Siapkan belanja stok minggu ini, budget Rp 1.500.000`.
-4. Perhatikan panel **Rencana** terisi, dan **Agent Trace** menampilkan `get_inventory`, `get_sales_summary`, `get_supplier_prices`, `draft_purchase_order`.
-5. Muncul **kartu persetujuan** berisi alasan agen, daftar barang per supplier, dan total. Ubah jumlah satu barang kalau mau.
-6. Klik **Setujui**. Pesanan dikirim lewat webhook ke mock supplier, pengeluaran tercatat, dan agen menutup dengan ringkasan.
-7. Cek **Riwayat Aksi** untuk audit log.
+1. Buka aplikasi, klik **Masuk ke toko demo**.
+2. **Ringkasan** menunjukkan perkiraan penjualan yang hilang kalau minggu ini tidak kulakan. Klik **Siapkan belanja stok**.
+3. Tujuan sudah terisi: `Siapkan belanja stok minggu ini, budget Rp 1.500.000.` Klik **Kerjakan**.
+4. Rencana tercentang satu per satu, dan **Jejak agen** menampilkan tool yang dipanggil.
+5. Muncul **nota pesanan**. Coba ubah satu jumlah. Kalau pesanan ke satu supplier jatuh di bawah minimum order, tombol setuju terkunci dan alasannya tertulis.
+6. Klik **Setujui dan kirim**. Nota distempel "Terkirim" dan agen menulis laporan.
+7. Buka **Riwayat** untuk melihat audit log.
 
-Contoh tujuan lain:
+Tujuan lain yang layak dicoba:
 - `Budget saya cuma Rp 400.000, apa yang paling penting dibeli dulu?`
 - `Barang apa yang lambat laku dan sebaiknya tidak dibeli dulu?`
-- Coba tolak pesanan, atau aktifkan **Simulasikan gangguan webhook** di halaman Supplier untuk melihat penanganan error.
+- Tolak pesanannya, atau klik **Uji gangguan** di halaman Supplier sebelum menyetujui.
 
 ## Demo Credentials
 
-Tidak perlu username atau password. Klik **Masuk sebagai akun demo** di halaman login.
-
-- Akun: Bu Sari (akun demo), `demo@kulakin.app`
-- Toko: Toko Kelontong Bu Sari (data sintetis)
-- Tombol **Reset data demo** di halaman Ringkasan mengembalikan semua data ke kondisi awal.
+Tidak perlu username atau password. Tombol **Masuk ke toko demo** membuat satu toko baru (Toko Kelontong Bu Sari, data sintetis) khusus untuk sesi Anda. Toko yang lebih tua dari 7 hari dibersihkan otomatis. **Reset data demo** di Ringkasan hanya mengembalikan toko Anda sendiri.
 
 ## License & Acknowledgments
 

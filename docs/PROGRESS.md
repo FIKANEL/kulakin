@@ -1,6 +1,22 @@
 # Progress
 
-## 2026-12-17 — Tahap 0 s.d. 4 (sebagian besar)
+## 2026-12-23: audit dan poles menyeluruh
+**Diperbaiki**
+- "Omzet 7 hari" memakai minggu terlama, dan grafik Penjualan terbalik.
+- Agen mengajukan pesanan di bawah minimum order supplier. Penghitung ditulis ulang, dan aturannya kini diperiksa di kode.
+- Semua pengunjung memakai satu toko. Sekarang satu toko per pengunjung (migrasi `0002`).
+- Audit log selalu mencatat "mengubah lalu menyetujui" walau tidak ada yang diubah.
+- Jumlah produk per supplier selalu 1, barang lambat selalu terjual 0, desimal memakai titik.
+- Tiga percobaan LLM bisa melewati batas 60 detik Vercel (timeout 45 → 17 detik).
+- Laporan akhir bisa menulis "menunggu persetujuan" setelah pesanan terkirim, dan langkah rencana bisa tertinggal belum tercentang.
+- UI didesain ulang dengan konsep nota kontan. Ikon dan gambar bawaan template Next.js dihapus.
+- Poster, proposal, dan surat orisinalitas dibuat ulang. Tanggal mulai dikoreksi ke 17 Des, dan angka tanpa sumber dihapus.
+
+**Terverifikasi:** typecheck, lint, 24 test, production build, alur penuh di browser dengan Gemini (desktop dan 390 px).
+
+**Masih menunggu pemilik:** deploy Neon + Vercel, rotasi key Gemini, daftar sebelum 4 Jan, wawancara pemilik warung, video.
+
+## 2026-12-17: Tahap 0 s.d. 4 (sebagian besar)
 **Selesai**
 - Tahap 0: keputusan dikunci (Kulakin, Vercel, Gemini), repo publik, CI.
 - Tahap 1: skema DB (16 tabel) + migrasi, seed sintetis deterministik (40 produk, 4 supplier, 10 minggu penjualan), login demo satu klik, halaman Ringkasan/Stok/Penjualan/Supplier/Riwayat.
@@ -9,7 +25,7 @@
 - Tahap 4: README 9 bagian, ARCHITECTURE, AGENT_FLOW, RESEARCH (sumber data), SUBMISSION_KIT (proposal/poster/video), DEPLOY, screenshot di `docs/screenshots/`.
 
 **Kendala**
-- Gemini Flash 25–75 dtk per giliran di free tier, jadi diganti ke Flash-Lite (2–3 dtk).
+- Gemini Flash 26–53 dtk per giliran di free tier, jadi diganti ke Flash-Lite (2–3 dtk).
 - Guidebook PDF belum dilampirkan.
 - Belum deploy production (butuh login Neon + Vercel oleh pemilik akun).
 

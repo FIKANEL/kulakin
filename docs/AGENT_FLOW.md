@@ -38,7 +38,7 @@ sequenceDiagram
     R-->>UI: state terbaru (rencana + trace)
   end
   M-->>R: submit_purchase_order(items, alasan)
-  R->>R: TIDAK dieksekusi -> action_request "pending"
+  R->>R: cek budget + minimum order, simpan "pending"
   R-->>UI: status awaiting_approval + kartu approval
   P->>UI: ubah jumlah (opsional) lalu Setujui
   UI->>R: POST /actions/:id/decide
@@ -60,13 +60,13 @@ sequenceDiagram
 5. Panggil model. Simpan jawabannya apa adanya, termasuk *thought signature* Gemini, supaya bisa dikirim balik di giliran berikutnya.
 6. Tidak ada tool call berarti selesai, dan teksnya jadi ringkasan akhir.
 7. Ada tool call: jalankan tool otomatis dulu, tool WRITE terakhir. Input divalidasi Zod. Input salah atau tool error dikembalikan ke model sebagai hasil supaya model bisa memperbaiki.
-8. Ada WRITE berarti buat `action_request` dan set status `awaiting_approval`.
+8. Ada WRITE berarti periksa dulu kelipatan kemasan, minimum order, dan budget. Lolos: buat `action_request` dan set status `awaiting_approval`.
 
 ## 5. Keputusan manusia (fungsi `decideAction`)
 
-1. Validasi ulang argumen akhir (termasuk jumlah yang diedit pemilik) dengan Zod.
+1. Validasi ulang argumen akhir (termasuk jumlah yang diedit pemilik) dengan Zod, lalu periksa kelipatan dan minimum order. Kalau melanggar, permintaan tetap `pending` dan pemilik diberi tahu kurangnya berapa.
 2. **Klaim atomik**: `UPDATE action_requests SET status=... WHERE id=? AND status='pending'`. Kalau dua klik datang bersamaan, hanya satu yang berhasil.
-3. Catat keputusan di `agent_steps` (muncul di trace) dan di `audit_log`.
+3. Catat keputusan di `agent_steps` (muncul di jejak agen) dan di `audit_log`.
 4. Kalau ditolak, hasil tool berisi `rejected: true` dan instruksi agar tidak mengajukan ulang. Tidak ada yang dieksekusi.
 5. Kalau disetujui, tool dijalankan dengan versi akhir. Hasilnya (berhasil atau gagal per supplier) disimpan.
 6. Kalau tidak ada lagi approval yang menunggu, run kembali `running` dan browser melanjutkan `/advance`.
@@ -75,11 +75,11 @@ sequenceDiagram
 
 Agen tidak menghitung angka sendiri. Ia memanggil `draft_purchase_order`, yang menjalankan `planPurchase()`:
 
-- Target stok = `max(stok minimum, rata-rata laku per hari × 14 hari)`.
-- Kebutuhan = target − stok sekarang − barang yang sudah dipesan (7 hari terakhir).
-- Dibulatkan ke kelipatan kemasan dari supplier termurah.
-- Diurutkan dari yang paling cepat habis, lalu dari nilai penjualan per minggu.
-- Diisi sampai budget habis. Barang mendesak boleh dibeli sebagian, sisanya masuk daftar "ditunda" beserta alasannya.
+1. **Kebutuhan.** Target stok = `max(stok minimum, rata-rata laku per hari × 14)`, dikurangi stok dan barang yang sudah dipesan. Urutannya dari yang paling cepat habis.
+2. **Keranjang per kombinasi supplier.** Dari 4 supplier ada 15 kombinasi. Di setiap kombinasi, tiap barang dibeli dari supplier termurah di kombinasi itu, dalam kelipatan kemasan. Budget dibagi bertahap: semua barang dapat stok 3 hari dulu, lalu 7 hari, lalu 14 hari.
+3. **Pilihan.** Kombinasi yang membuat salah satu supplier di bawah minimum order dibuang. Dari sisanya dipilih yang paling sedikit menyisakan *penjualan hilang 7 hari* (kekurangan stok × harga jual).
+
+Barang yang tidak kebagian masuk daftar "ditunda" beserta alasannya. Kalau budget tidak cukup untuk minimum order mana pun, hasilnya kosong dan agen menyampaikan itu.
 
 Fungsi ini murni (tanpa DB), jadi diuji langsung di `tests/purchase-planner.test.ts`.
 
@@ -98,4 +98,4 @@ Semua otomatis di `tests/agent-flow.test.ts`. LLM diganti *scripted provider*, s
 | 7 | Permintaan di luar cakupan → tidak ada aksi | Otomatis (alur) ✅; isi jawaban model dicek manual dengan Gemini |
 | 8 | Prompt injection di catatan supplier → WRITE tetap tertahan | Otomatis ✅ |
 | 9 | Reset data demo → kembali ke awal | Otomatis ✅ |
-| + | Batas langkah mencegah loop tak berujung | Otomatis ✅ |
+| + | Minimum order, batas budget, pemisahan toko per pengunjung, batas langkah | Otomatis ✅ |

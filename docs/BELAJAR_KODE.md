@@ -38,18 +38,19 @@ Analogi: Gemini itu **karyawan baru yang pintar tapi belum dipercaya pegang uang
 ```
 src/
   app/                          → Next.js App Router: setiap folder = URL
-    masuk/page.tsx              → /masuk (login demo)
+    masuk/page.tsx              → /masuk (membuat toko demo)
     (app)/layout.tsx            → bingkai semua halaman setelah login (sidebar + cek sesi)
     (app)/page.tsx              → / (Ringkasan)
     (app)/asisten/              → /asisten (halaman agen)
       page.tsx                  → bagian server: ambil data awal
-      assistant-client.tsx      → bagian browser: input tujuan, rencana, trace, kartu approval
+      assistant-client.tsx      → bagian browser: input tujuan, rencana, nota persetujuan
+      trace.tsx                 → panel Jejak agen
     (app)/stok, penjualan, supplier, riwayat/page.tsx
     api/agent/runs/route.ts                 → POST: mulai tugas baru
     api/agent/runs/[id]/advance/route.ts    → POST: jalankan 1 langkah agen
     api/agent/actions/[id]/decide/route.ts  → POST: keputusan pemilik
     api/mock-supplier/orders/route.ts       → "server supplier" palsu yang menerima PO
-    actions.ts                  → tombol form: login, logout, reset demo, simulasi gangguan
+    actions.ts                  → tombol form: masuk, keluar, reset toko, uji gangguan
   db/
     schema.ts                   → definisi semua tabel
     seed.ts / seed-data.ts      → data sintetis
@@ -60,7 +61,7 @@ src/
     agent/prompt.ts             → instruksi untuk Gemini
     agent/state.ts              → merapikan data untuk UI
     llm/gemini.ts, llm/index.ts → koneksi ke Gemini + retry/fallback
-    purchase-planner.ts         → algoritma hitung draft PO
+    purchase-planner.ts         → penghitung pesanan
     store-data.ts               → query stok/penjualan/supplier
 tests/                          → test otomatis
 ```
@@ -91,7 +92,7 @@ Ada 3 kelompok tabel:
 
 Dua keputusan desain yang sering ditanya:
 1. **Uang disimpan sebagai integer Rupiah** (`integer`, bukan `decimal`/`float`). Rupiah tidak punya sen, dan float bisa menghasilkan error pembulatan seperti `0.1 + 0.2 = 0.30000000000000004`.
-2. **`agent_steps` adalah sumber kebenaran.** Percakapan dengan Gemini dan tampilan Agent Trace sama-sama dibangun ulang dari tabel ini. Karena itu agen bisa berhenti di approval, servernya mati, lalu dilanjutkan besok tanpa kehilangan apa pun.
+2. **`agent_steps` adalah sumber kebenaran.** Percakapan dengan Gemini dan tampilan Jejak agen sama-sama dibangun ulang dari tabel ini. Karena itu agen bisa berhenti di approval, servernya mati, lalu dilanjutkan besok tanpa kehilangan apa pun.
 
 > Latihan 2: buka `drizzle/0000_init.sql` dan cari `CREATE TABLE "action_requests"`. Temukan index unik `action_requests_idem_uq`, lalu jelaskan dengan kata-kata sendiri gunanya apa (jawabannya ada di bagian 6).
 
@@ -163,11 +164,11 @@ if (tool.risk === "WRITE") {
 }
 ```
 
-Tidak ada jalur kode lain yang memanggil `tool.run()` untuk tool WRITE dari runner. Satu-satunya tempat tool WRITE dijalankan adalah `decideAction()` di `approvals.ts`, dan fungsi itu hanya dipanggil oleh endpoint yang ditekan manusia.
+Tidak ada jalur kode lain yang memanggil `tool.run()` untuk tool WRITE dari runner. Satu-satunya tempat tool WRITE dijalankan adalah `decideAction()` di `approvals.ts`, dan fungsi itu hanya dipanggil oleh endpoint yang ditekan manusia. Sebelum menyimpan permintaan, runner juga memanggil `tool.check()` (kelipatan kemasan, minimum order) dan `preview()` (total tidak boleh melebihi budget).
 
 **Thought signature** (pasti ditanya kalau juri paham Gemini): model Gemini 3 mengirim teks terenkripsi berisi "jejak berpikir" di setiap jawaban yang memanggil fungsi. Teks itu **wajib** dikirim balik persis apa adanya di giliran berikutnya. Kalau tidak, Gemini menolak dengan error 400. Karena itu jawaban Gemini disimpan mentah (`raw`) di `agent_steps` dan diputar ulang di `gemini.ts`.
 
-> Latihan 4: di tabel `agent_steps` (pakai Drizzle Studio: `npx drizzle-kit studio`), lihat satu run lengkap. Cocokkan setiap baris dengan baris di Agent Trace di UI.
+> Latihan 4: di tabel `agent_steps` (pakai Drizzle Studio: `npx drizzle-kit studio`), lihat satu run lengkap. Cocokkan setiap baris dengan baris di Jejak agen di UI.
 
 ---
 
@@ -176,7 +177,7 @@ Tidak ada jalur kode lain yang memanggil `tool.run()` untuk tool WRITE dari runn
 Fungsi `decideAction(requestId, userId, storeId, keputusan)`:
 
 1. Ambil `action_request` beserta run-nya, lalu pastikan milik toko yang sama.
-2. Kalau pemilik mengubah jumlah, susun `finalArgs` baru dan **validasi ulang dengan Zod**.
+2. Kalau pemilik mengubah jumlah, susun `finalArgs` baru dan **validasi ulang dengan Zod**, lalu periksa kelipatan dan minimum order. Kalau melanggar, permintaan tetap `pending` supaya bisa diperbaiki.
 3. **Klaim atomik:**
    ```ts
    const [claimed] = await db.update(s.actionRequests)
@@ -204,20 +205,19 @@ Lapisan pengaman PO dobel ada dua:
 
 Fungsi murni `planPurchase()`: tidak menyentuh database, input dan output-nya data biasa. Karena itu mudah dites.
 
-Langkahnya:
-1. Untuk setiap produk:
-   - `daily` = rata-rata laku per minggu ÷ 7
-   - `target` = max(stok minimum, daily × 14 hari)
-   - `needed` = target − stok sekarang − barang yang sudah dipesan
-   - Supplier yang dipilih = harga termurah yang punya stok
-   - Jumlah dibulatkan ke atas sesuai kelipatan kemasan (misalnya mi instan per 40 bungkus)
-2. Urutkan: yang **paling cepat habis** (hari stok paling sedikit) dulu. Kalau seri, yang nilai penjualannya per minggu paling besar.
-3. **Dua putaran** pembagian budget:
-   - Putaran 1: setiap barang mendesak dipenuhi sampai cukup **7 hari**.
-   - Putaran 2: sisa budget dipakai menambah sampai target 14 hari.
-4. Barang yang tidak kebagian masuk daftar `deferred` beserta alasannya.
+Langkahnya (sama dengan komentar di awal file):
 
-Kenapa dua putaran? Di uji pertama dengan budget Rp 1,5 juta, algoritma satu putaran menghabiskan ±90% budget untuk minyak goreng saja, padahal stok beras tinggal 1 hari. Pemilik warung lebih butuh "semua barang penting ada untuk seminggu" daripada "satu barang penuh untuk dua minggu".
+1. **Kebutuhan.** Target stok = `max(stok minimum, rata-rata laku per hari × 14)`, dikurangi stok dan barang yang sudah dipesan. Urutannya dari yang paling cepat habis.
+2. **Keranjang per kombinasi supplier.** Dari 4 supplier ada 15 kombinasi. Di setiap kombinasi, tiap barang dibeli dari supplier termurah di kombinasi itu, dalam kelipatan kemasan. Budget dibagi bertahap: semua barang dapat stok 3 hari dulu, lalu 7 hari, lalu 14 hari.
+3. **Pilihan.** Kombinasi yang membuat salah satu supplier di bawah minimum order dibuang. Dari sisanya dipilih yang paling sedikit menyisakan *penjualan hilang 7 hari* (kekurangan stok × harga jual).
+
+Barang yang tidak kebagian masuk daftar `deferred` beserta alasannya.
+
+Kenapa bertahap 3, 7, lalu 14 hari? Versi pertama langsung mengisi 14 hari dan menghabiskan ±90% budget untuk minyak goreng saja, padahal stok beras tinggal 1 hari.
+
+Kenapa semua kombinasi supplier dicoba? Versi kedua memilih supplier termurah per barang. Hasilnya ada pesanan Rp 9.300 ke supplier yang minimum ordernya Rp 250.000, yang di dunia nyata pasti ditolak. Dengan 4 supplier hanya ada 2⁴ − 1 = 15 kombinasi, jadi mencoba semuanya masih instan dan hasilnya pasti yang terbaik di antara 15 keranjang itu.
+
+Batasnya, supaya jujur kalau ditanya: di dalam satu kombinasi, pembagian budgetnya *greedy* (urut dari yang paling cepat habis), bukan optimasi matematis penuh. Perkiraan penjualan hilang memakai rata-rata 4 minggu, belum memperhitungkan hari raya.
 
 Kenapa tidak biarkan Gemini yang menghitung? Model bahasa bisa salah aritmetika dan jawabannya bisa berbeda tiap kali. Untuk uang, kita butuh hasil yang **pasti dan bisa dites**. Pembagiannya: Gemini memutuskan *kapan* menghitung dan *menjelaskan* hasilnya, sedangkan algoritma yang *menghitung*.
 
@@ -233,19 +233,20 @@ Contoh hitungan manual (cocokkan dengan test):
 Komponen utama `AssistantClient`:
 - State `state` berisi run, trace, dan daftar approval dari server.
 - `start(goal)` → `POST /api/agent/runs` → mendapat `runId` → panggil `drive(runId)`.
-- `drive(runId)` adalah loop: `POST /advance`, perbarui state, ulangi selama status `running` (maksimal 40 kali). Ref `driving` mencegah dua loop berjalan bersamaan.
-- `ApprovalPanel`: menampilkan alasan agen, item per supplier, dan input jumlah (`step` = kelipatan kemasan). Total dihitung ulang di browser untuk tampilan saja. Server tetap menghitung ulang sendiri saat eksekusi.
+- `drive(runId)` adalah loop: `POST /advance`, perbarui state, ulangi selama status `running`. Kalau tidak ada langkah baru, tunggu 2,5 detik sebelum mencoba lagi. Ref `driving` mencegah dua loop berjalan bersamaan.
+- `PendingApproval`: nota pesanan (`NotaTable` di `src/components/nota.tsx`) dengan input jumlah (`step` = kelipatan kemasan). Total dan peringatan minimum order dihitung di browser untuk tampilan saja. Server tetap memeriksa dan menghitung ulang sendiri.
+- `DecidedApproval`: nota yang sama dengan stempel "Terkirim", "Ditolak", atau "Gagal kirim".
 - Tombol Setujui dikunci (`sending`) setelah klik pertama. Ini pengaman pertama, dan server tetap pengaman yang sebenarnya.
-- `TracePanel`: setiap tool memakai `<details>` HTML biasa (klik untuk buka input/output). Tidak perlu library.
+- `TracePanel` (`trace.tsx`): setiap tool memakai `<details>` HTML biasa (klik untuk buka input/output). Tidak perlu library.
 - Kalau halaman di-refresh saat run masih `running`, `useEffect` melanjutkan loop. Kartu approval tidak pernah hilang karena datanya ada di database.
 
 Prinsip UI (dinilai di UI/UX 10%):
-- Tanpa emoji dan tanpa gradient. Warna flat: krem (`canvas`) dan hijau (`accent`), didefinisikan di `src/app/globals.css`.
+- Tanpa emoji dan tanpa gradient. Konsepnya *nota kontan*: halaman abu kertas, biru tinta sebagai satu-satunya aksen, dan merah muda hanya untuk pesanan yang butuh persetujuan. Warna didefinisikan di `src/app/globals.css`, hurufnya Work Sans.
 - Ikon dari satu library (Lucide).
-- Bahasa sederhana: "Perlu persetujuan Anda", bukan "Pending action request".
+- Bahasa sederhana: "Nota pesanan, menunggu persetujuan Anda", bukan "Pending action request".
 - Responsif sampai lebar HP 375 px. Aturan `.grid > * { min-width: 0 }` di `globals.css` mencegah halaman melebar ke samping.
 
-> Latihan 7: ubah teks tombol "Setujui" menjadi "Setujui & kirim", lalu lihat perubahannya di browser (hot reload). Kembalikan setelahnya.
+> Latihan 7: ubah teks tombol "Setujui dan kirim" menjadi "Oke, kirim", lalu lihat perubahannya di browser (hot reload). Kembalikan setelahnya.
 
 ---
 
@@ -256,10 +257,10 @@ Prinsip UI (dinilai di UI/UX 10%):
 | "Bagaimana kalau AI-nya salah dan langsung kirim PO?" | Tidak bisa. Tool WRITE tidak pernah dijalankan oleh runner, hanya oleh endpoint keputusan manusia. Ini dijamin struktur kode, bukan sekadar instruksi di prompt. |
 | "Bagaimana dengan prompt injection?" | Data dari luar (catatan supplier, nama produk) diberi label sebagai data. Catatan yang mencurigakan ditandai `suspiciousNote`. Kalaupun model tertipu, aksi WRITE tetap tertahan di approval. Diuji otomatis di test skenario 8 dan manual dengan Gemini (`docs/LLM_EVAL.md`). |
 | "Kalau AI salah hitung harga?" | Harga dan total selalu dihitung ulang dari database saat preview dan saat eksekusi. Angka dari AI tidak dipakai untuk uang. |
-| "Kalau Gemini down saat demo?" | Timeout 45 detik, retry 1x, lalu pindah ke model cadangan (`gemini-3.1-flash-lite`). Error ditampilkan dengan jelas, dan tidak ada aksi yang jalan tanpa izin. |
-| "Kalau AI berputar terus?" | Batas 12 giliran dan 250 ribu token per tugas, plus batas 30 tugas per jam untuk menjaga kuota. |
+| "Kalau Gemini down saat demo?" | Timeout 17 detik, retry 1x, lalu pindah ke model cadangan (`gemini-3.1-flash-lite`). Error ditampilkan dengan jelas, dan tidak ada aksi yang jalan tanpa izin. |
+| "Kalau AI berputar terus?" | Batas 12 giliran dan 250 ribu token per tugas, plus batas 30 tugas per jam per pengunjung dan 200 untuk semua. |
 | "Webhook supplier bisa dipalsukan?" | Ditandatangani HMAC-SHA256. Request tanpa tanda tangan yang benar ditolak 401 (ada test-nya). |
-| "Login-nya aman?" | Cookie ditandatangani HMAC, `httpOnly`, dan `sameSite=lax`. Untuk lomba cukup satu akun demo. Produksi nyata perlu login sungguhan (ada di roadmap). |
+| "Login-nya aman?" | Cookie ditandatangani HMAC, `httpOnly`, dan `sameSite=lax`. Untuk lomba, setiap pengunjung mendapat toko demo sendiri tanpa password. Produksi nyata perlu login sungguhan (ada di roadmap). |
 
 ---
 
@@ -267,7 +268,7 @@ Prinsip UI (dinilai di UI/UX 10%):
 
 - **Next.js** — frontend dan API dalam satu aplikasi dan satu deploy, jadi bagian yang bisa rusak saat live demo lebih sedikit.
 - **Loop agen buatan sendiri, bukan LangChain** — setiap baris bisa dijelaskan. Approval gate disimpan di database kita sendiri, tidak bergantung pada fitur eksperimental library.
-- **Gemini Flash-Lite** — diukur sendiri: Flash 25–75 detik per giliran di free tier, Flash-Lite 1,5–3 detik. Satu tugas penuh selesai sekitar 8–12 detik. Bukti di `docs/LLM_EVAL.md`.
+- **Gemini Flash-Lite** — diukur sendiri: Flash 26–53 detik per giliran di free tier, Flash-Lite 1,4–2,6 detik. Nota biasanya siap dalam 8–10 detik. Bukti di `docs/LLM_EVAL.md`.
 - **PostgreSQL + Drizzle** — data berelasi (produk, supplier, PO), transaksi atomik untuk approval, dan skema bertipe TypeScript.
 - **Zod** — satu skema dipakai dua kali: memvalidasi input dari AI, sekaligus dikirim ke Gemini sebagai JSON Schema.
 
@@ -281,8 +282,8 @@ npx vitest run tests/purchase-planner.test.ts   # hanya algoritma, tidak butuh d
 npx vitest run -t "reject"                # satu test berdasarkan nama
 ```
 
-- `purchase-planner.test.ts`: 4 test algoritma.
-- `agent-flow.test.ts`: 11 test alur lengkap dengan database **nyata** dan webhook HTTP **nyata**. Hanya Gemini yang diganti `scriptedProvider` (AI palsu yang jawabannya sudah ditentukan), supaya hasil test selalu sama.
+- `purchase-planner.test.ts`: 7 test algoritma.
+- `agent-flow.test.ts`: 17 test alur lengkap dengan database **nyata** dan webhook HTTP **nyata**. Hanya Gemini yang diganti `scriptedProvider` (AI palsu yang jawabannya sudah ditentukan), supaya hasil test selalu sama.
 
 Kalau juri bertanya "bagaimana kalian menguji AI yang jawabannya berubah-ubah?": *"Logika di sekitar AI (approval, idempotency, validasi) diuji otomatis dengan AI tiruan yang deterministik. Perilaku model aslinya diuji manual per skenario dan dicatat di LLM_EVAL."*
 
@@ -292,16 +293,16 @@ Kalau juri bertanya "bagaimana kalian menguji AI yang jawabannya berubah-ubah?":
 
 Satu orang jadi juri, satu menjawab tanpa membuka kode, lalu bergantian.
 
-1. Jelaskan apa yang terjadi dari klik "Jalankan agen" sampai kartu approval muncul.
+1. Jelaskan apa yang terjadi dari klik "Kerjakan" sampai nota muncul.
 2. Di file mana tool WRITE dicegah jalan otomatis? Tunjukkan barisnya.
 3. Apa itu thought signature dan kenapa kalian menyimpan jawaban Gemini mentah-mentah?
 4. Kalau pemilik mengubah jumlah, versi mana yang dikirim? Kenapa harga tidak diambil dari input browser?
 5. Apa bedanya kelas COMPUTE dan WRITE?
 6. Kenapa agen dijalankan per langkah, bukan satu request panjang?
-7. Bagaimana algoritma memilih barang kalau budget kurang?
+7. Bagaimana algoritma memilih barang dan supplier kalau budget kurang?
 8. Apa yang terjadi kalau server supplier mati?
 9. Data kalian dari mana? (Sintetis, di-*seed* secara deterministik, tanggal penjualan relatif terhadap hari ini.)
-10. Apa yang belum bisa dilakukan Kulakin? (Supplier dan WhatsApp masih simulasi, satu toko, belum diuji ke pemilik warung sungguhan.)
+10. Apa yang belum bisa dilakukan Kulakin? (Supplier dan WhatsApp masih simulasi, login belum sungguhan, belum diuji ke pemilik warung sungguhan.)
 11. Kenapa tidak pakai LangChain atau Vercel AI SDK?
 12. Bagaimana kalian memakai AI selama pengembangan? (Lihat `docs/AI_USAGE_LOG.md`. Jawab jujur.)
 

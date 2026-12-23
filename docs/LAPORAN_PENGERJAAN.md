@@ -2,21 +2,21 @@
 
 **Tim:** Duo Trio · **Ketua:** M. Fikkan El Haq · **Anggota:** Muhammad Rifat Fawaz
 **Lomba:** Tech League 2026 (GDGoC IPB), cabang Software Development
-**Periode laporan:** 16–17 Desember 2026
+**Periode laporan:** 17–23 Desember 2026
 **Repo:** https://github.com/FIKANEL/kulakin
 
 ---
 
 ## 1. Ringkasan
 
-Kulakin adalah aplikasi web dengan agen AI yang menyusun belanja stok (kulakan) toko kelontong sesuai budget. Agen membaca data stok, penjualan, dan harga supplier secara otomatis, menghitung draft pesanan, lalu **berhenti dan meminta persetujuan pemilik** sebelum pesanan dikirim ke supplier. Status per 17 Des 2026: semua fitur inti sudah selesai dan teruji di lingkungan lokal, tetapi aplikasi **belum di-deploy ke production**.
+Kulakin adalah aplikasi web dengan agen AI yang menyusun belanja stok (kulakan) toko kelontong sesuai budget. Agen membaca data stok, penjualan, dan harga supplier secara otomatis, menghitung draft pesanan, lalu **berhenti dan meminta persetujuan pemilik** sebelum pesanan dikirim ke supplier. Status per 23 Des 2026: semua fitur inti sudah selesai dan teruji di lingkungan lokal, tetapi aplikasi **belum di-deploy ke production**.
 
 | Indikator | Nilai |
 |---|---|
 | Fitur inti (alur restock + approval) | Selesai, teruji dengan Gemini sungguhan |
-| Test otomatis | 15 lulus (lokal + GitHub Actions) |
+| Test otomatis | 24 lulus |
 | Skenario uji wajib 1–9 | Semua lulus otomatis; 7 dan 8 juga diuji manual dengan Gemini |
-| Waktu satu tugas restock (tujuan → PO terkirim) | ±8–12 detik |
+| Waktu dari tujuan sampai nota siap | Umumnya 8–10 detik (5 kali uji, sekali di atas 15 detik) |
 | Deploy production | Belum (butuh akun Neon + Vercel) |
 
 ## 2. Pembagian peran
@@ -34,8 +34,9 @@ Detail per file dan persiapan final ada di `docs/BELAJAR_KODE.md` bagian 0.
 |---|---|---|
 | 0 — Keputusan | Ide dikunci (agen restock toko kelontong). Nama diganti dari "WarungPintar" ke **Kulakin** karena nama lama sudah dipakai startup lain. Repo publik, lisensi MIT, CI | `docs/SCOPE.md`, commit awal |
 | 1 — Fondasi | 16 tabel + migrasi, seed sintetis deterministik (40 produk, 4 supplier, 10 minggu penjualan), login demo satu klik, halaman Ringkasan/Stok/Penjualan/Supplier/Riwayat | `src/db/*`, `src/app/(app)/*` |
-| 2 — Agen | 8 tool dalam 4 kelas risiko, loop agen per langkah yang bisa di-resume, approval gate (setujui / ubah jumlah / tolak) dengan klaim atomik, webhook ke mock supplier (HMAC + idempotency), UI Asisten (Rencana, Agent Trace, Kartu Approval) | `src/lib/agent/*`, `src/app/api/*` |
+| 2 — Agen | 8 tool dalam 4 kelas risiko, loop agen per langkah yang bisa di-resume, approval gate (setujui / ubah jumlah / tolak) dengan klaim atomik, webhook ke mock supplier (HMAC + idempotency), UI Asisten (rencana, jejak agen, nota persetujuan) | `src/lib/agent/*`, `src/app/api/*` |
 | 3 — Pengerasan | Test skenario 1–9 + double-click + webhook + batas langkah; timeout, retry, fallback model; batas 12 langkah, 250 ribu token, dan 30 tugas per jam; tombol reset demo; perbaikan layout HP | `tests/*`, `docs/LLM_EVAL.md` |
+| 3b — Audit 22–23 Des | 12 bug ditemukan dan diperbaiki, antara lain omzet minggu yang salah, pesanan di bawah minimum order, toko yang dipakai bersama, dan audit log yang selalu mencatat "diubah". UI didesain ulang | `docs/PROGRESS.md` |
 | 4 — Dokumen | README 9 bagian, ARCHITECTURE, AGENT_FLOW, RESEARCH, LLM_EVAL, BELAJAR_KODE, proposal, poster, naskah video | folder `docs/` |
 
 ## 4. Keputusan penting dan alasannya
@@ -45,8 +46,10 @@ Detail per file dan persiapan final ada di `docs/BELAJAR_KODE.md` bagian 0.
 | Loop agen ditulis sendiri, bukan pakai framework | Bisa dijelaskan baris per baris saat tanya jawab. Approval gate disimpan di DB sendiri |
 | Agen dijalankan satu giliran per request | Aman dari batas durasi Vercel, UI bisa menampilkan setiap langkah, dan berhenti di approval cukup lewat status DB |
 | Angka uang dihitung algoritma deterministik, bukan oleh LLM | Hasil pasti dan bisa dites. Harga selalu dihitung ulang dari DB |
-| Model Gemini Flash-Lite (bukan Flash) | Hasil ukur di free tier: Flash 25–75 dtk per giliran, Flash-Lite 1,5–3 dtk |
-| Algoritma draft dua putaran | Versi satu putaran menghabiskan ±90% budget untuk satu barang |
+| Model Gemini Flash-Lite (bukan Flash) | Hasil ukur di free tier: Flash 26–53 dtk per giliran, Flash-Lite 1,4–2,6 dtk |
+| Penghitung mencoba semua kombinasi supplier | Supplier termurah per barang menghasilkan pesanan di bawah minimum order |
+| Satu toko demo per pengunjung | Dengan satu toko bersama, satu juri bisa mengunci atau mereset data juri lain |
+| Tampilan nota kontan | Bentuk yang sudah dikenal pemilik warung, sekaligus membedakan dari dasbor pada umumnya |
 | DB dev di homelab, production di Neon | Dev cepat dan gratis. Production butuh ketersediaan tinggi sampai 19 Jan |
 
 ## 5. Hasil uji
@@ -81,9 +84,9 @@ Detail per file dan persiapan final ada di `docs/BELAJAR_KODE.md` bagian 0.
 
 | Tanggal | Pekerjaan | PIC |
 |---|---|---|
-| 18–20 Des | Rotasi key, deploy Neon + Vercel, smoke test incognito + HP | Fikkan |
-| 18–22 Des | Wawancara pemilik warung, isi angka observasi di proposal | Rifat |
-| 18–28 Des | Belajar kode pakai `docs/BELAJAR_KODE.md` + simulasi tanya jawab | Berdua |
+| 24–26 Des | Rotasi key, deploy Neon + Vercel, smoke test incognito + HP | Fikkan |
+| 24–28 Des | Wawancara pemilik warung, isi angka observasi di proposal | Rifat |
+| 24 Des – 3 Jan | Belajar kode pakai `docs/BELAJAR_KODE.md` + simulasi tanya jawab | Berdua |
 | Sebelum 4 Jan | **Daftar lomba** (Rp 79.000) | Fikkan |
 | 1–3 Jan | Finalisasi proposal (sampul template resmi), poster dengan QR ke URL production, Surat Orisinalitas | Berdua |
 | 4–5 Jan | Rekam video satu take dari production, tag `v1.0-submission`, submit | Berdua |
