@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
       headers: [
         { key: "X-Frame-Options", value: "DENY" }, // nobody can put the approve button inside their own page
         { key: "X-Content-Type-Options", value: "nosniff" },
+        // No script rule on purpose: Next.js starts pages with inline scripts, and React already escapes all text.
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },
         { key: "Referrer-Policy", value: "same-origin" },
       ],
     },
