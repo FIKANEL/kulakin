@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { getInventory, type StockStatus } from "@/lib/store-data";
 import { angka, rupiah } from "@/lib/format";
-import { Card, PageHeader, StockBadge, Table, th, td, tdNum } from "@/components/ui";
+import { Card, EmptyState, PageHeader, StockBadge, Table, th, td, tdNum } from "@/components/ui";
+
+export const metadata = { title: "Stok" };
 
 const FILTERS: { key: "semua" | StockStatus; label: string }[] = [
   { key: "semua", label: "Semua" },
@@ -46,13 +48,13 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
           head={
             <tr>
               <th className={th}>Barang</th>
-              <th className={`${th} hidden md:table-cell`}>Kategori</th>
+              <th className={`${th} hidden xl:table-cell`}>Kategori</th>
               <th className={`${th} text-right`}>Stok</th>
-              <th className={`${th} hidden text-right md:table-cell`}>Minimum</th>
-              <th className={`${th} hidden text-right sm:table-cell`}>Laku per minggu</th>
+              <th className={`${th} hidden text-right xl:table-cell`}>Minimum</th>
+              <th className={`${th} hidden text-right lg:table-cell`}>Laku per minggu</th>
               <th className={`${th} text-right`}>Habis dalam</th>
               <th className={`${th} hidden text-right sm:table-cell`}>Harga jual</th>
-              <th className={th}>Status</th>
+              <th className={`${th} hidden sm:table-cell`}>Status</th>
             </tr>
           }
         >
@@ -60,21 +62,26 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
             <tr key={r.productId}>
               <td className={td}>
                 {r.name}
+                <span className="mt-0.5 block sm:hidden">
+                  <StockBadge status={r.status} />
+                </span>
               </td>
-              <td className={`${td} hidden text-ink-muted md:table-cell`}>{r.category}</td>
+              <td className={`${td} hidden text-ink-muted xl:table-cell`}>{r.category}</td>
               <td className={tdNum}>
                 {angka(r.qty)} <span className="text-ink-faint">{r.unit}</span>
+                {r.incomingQty > 0 && <span className="block text-sm text-ink-muted">+{angka(r.incomingQty)} dipesan</span>}
               </td>
-              <td className={`${tdNum} hidden md:table-cell`}>{angka(r.minStock)}</td>
-              <td className={`${tdNum} hidden sm:table-cell`}>{angka(r.avgWeeklySales)}</td>
+              <td className={`${tdNum} hidden xl:table-cell`}>{angka(r.minStock)}</td>
+              <td className={`${tdNum} hidden lg:table-cell`}>{angka(r.avgWeeklySales)}</td>
               <td className={tdNum}>{r.daysOfCover === null ? "-" : `${angka(r.daysOfCover)} hari`}</td>
               <td className={`${tdNum} hidden sm:table-cell`}>{rupiah(r.sellPrice)}</td>
-              <td className={td}>
+              <td className={`${td} hidden sm:table-cell`}>
                 <StockBadge status={r.status} />
               </td>
             </tr>
           ))}
         </Table>
+        {rows.length === 0 && <EmptyState>Tidak ada barang dengan status ini.</EmptyState>}
       </Card>
     </>
   );

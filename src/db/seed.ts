@@ -50,7 +50,7 @@ export async function createDemoStore(db: Db, opts: SeedOptions = {}) {
       .insert(s.stores)
       .values({ name: "Toko Kelontong Bu Sari", ownerId: user.id, city: "Surabaya", notifyContact: "+62 812-0000-0000 (dummy)" })
       .returning();
-    const counts = await fillStore(tx, store.id, opts);
+    const counts = await fillStore(tx, store.id, opts, true);
     return { userId: user.id, storeId: store.id, ...counts };
   });
 }
@@ -94,7 +94,7 @@ async function clearStore(tx: Tx, storeId: number) {
   await tx.delete(s.products).where(eq(s.products.storeId, storeId));
 }
 
-async function fillStore(tx: Tx, storeId: number, opts: SeedOptions = {}) {
+async function fillStore(tx: Tx, storeId: number, opts: SeedOptions = {}, created = false) {
   const rand = rng(20270106);
 
   const products = await tx
@@ -171,7 +171,7 @@ async function fillStore(tx: Tx, storeId: number, opts: SeedOptions = {}) {
   await tx.insert(s.auditLog).values({
     storeId,
     actor: "system",
-    action: "demo_reset",
+    action: created ? "demo_created" : "demo_reset",
     detail: { products: products.length, suppliers: suppliers.length, salesRows: saleRows.length },
   });
 

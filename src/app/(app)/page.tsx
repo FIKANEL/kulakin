@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import { getInventory, getSalesSummary, getRecentPurchaseOrders, getExpensesSince } from "@/lib/store-data";
+import { stockStatus, getInventory, getSalesSummary, getRecentPurchaseOrders, getExpensesSince } from "@/lib/store-data";
 import { lostSalesNext7Days } from "@/lib/purchase-planner";
 import { angka, rupiah, formatWib, todayWib } from "@/lib/format";
 import { resetDemo } from "@/app/actions";
 import { Card, CardHeader, StockBadge, Table, th, td, tdNum, Badge, EmptyState, primaryButton, secondaryButton } from "@/components/ui";
+
+export const metadata = { title: "Ringkasan" };
 
 const DEFAULT_GOAL = "Siapkan belanja stok minggu ini, budget Rp 1.500.000.";
 
@@ -20,9 +22,10 @@ export default async function SummaryPage() {
   ]);
 
   const low = inventory
-    .filter((r) => r.status === "habis" || r.status === "kritis" || r.status === "menipis")
-    .sort((a, b) => (a.daysOfCover ?? 999) - (b.daysOfCover ?? 999));
-  const critical = low.filter((r) => r.status !== "menipis");
+    .map((r) => ({ ...r, need: stockStatus(r.qty + r.incomingQty, r.minStock, r.daysWithIncoming) })) // what is on its way counts
+    .filter((r) => r.need === "habis" || r.need === "kritis" || r.need === "menipis")
+    .sort((a, b) => (a.daysWithIncoming ?? 999) - (b.daysWithIncoming ?? 999));
+  const critical = low.filter((r) => r.need !== "menipis");
   const slow = inventory.filter((r) => r.status === "berlebih");
   const slowValue = slow.reduce((sum, r) => sum + r.qty * r.sellPrice, 0);
   // weeklyTotals is oldest first, so the last entry is the last 7 days.
@@ -40,7 +43,7 @@ export default async function SummaryPage() {
           <h1 className="text-[15px] text-ink-muted">Kalau minggu ini tidak kulakan, penjualan yang hilang karena stok kosong kira-kira</h1>
           <p className="mt-1 text-4xl font-extrabold tabular-nums sm:text-5xl">{rupiah(lost)}</p>
           <p className="mt-2 max-w-xl text-[15px] text-ink-muted">
-            Dihitung dari rata-rata penjualan 4 minggu dikurangi stok sekarang. {critical.length} barang habis dalam 3 hari
+            Dihitung dari rata-rata penjualan 4 minggu dikurangi stok dan pesanan yang sedang dikirim. {critical.length} barang habis dalam 3 hari
             {critical[0] ? `, paling cepat ${critical[0].name}` : ""}.
           </p>
         </div>
@@ -57,7 +60,7 @@ export default async function SummaryPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Yang harus segera dibeli" hint="Paling cepat habis di atas." />
+          <CardHeader title="Yang harus segera dibeli" hint="Paling cepat habis di atas. Barang yang sudah dipesan ikut dihitung." />
           {low.length === 0 ? (
             <EmptyState>Semua stok cukup untuk seminggu ke depan.</EmptyState>
           ) : (
@@ -66,7 +69,7 @@ export default async function SummaryPage() {
                 <tr>
                   <th className={th}>Barang</th>
                   <th className={`${th} text-right`}>Stok</th>
-                  <th className={`${th} hidden text-right sm:table-cell`}>Laku per minggu</th>
+                  <th className={`${th} hidden text-right xl:table-cell`}>Laku per minggu</th>
                   <th className={`${th} text-right`}>Habis dalam</th>
                   <th className={`${th} hidden sm:table-cell`}>Status</th>
                 </tr>
@@ -77,11 +80,12 @@ export default async function SummaryPage() {
                   <td className={td}>{r.name}</td>
                   <td className={tdNum}>
                     {angka(r.qty)} <span className="text-ink-faint">{r.unit}</span>
+                    {r.incomingQty > 0 && <span className="block text-sm text-ink-muted">+{angka(r.incomingQty)} dipesan</span>}
                   </td>
-                  <td className={`${tdNum} hidden sm:table-cell`}>{angka(r.avgWeeklySales)}</td>
-                  <td className={`${tdNum} ${r.status === "menipis" ? "" : "font-bold text-danger"}`}>{r.daysOfCover === null ? "-" : `${angka(r.daysOfCover)} hari`}</td>
+                  <td className={`${tdNum} hidden xl:table-cell`}>{angka(r.avgWeeklySales)}</td>
+                  <td className={`${tdNum} ${r.need === "menipis" ? "" : "font-bold text-danger"}`}>{r.daysWithIncoming === null ? "-" : `${angka(r.daysWithIncoming)} hari`}</td>
                   <td className={`${td} hidden sm:table-cell`}>
-                    <StockBadge status={r.status} />
+                    <StockBadge status={r.need} />
                   </td>
                 </tr>
               ))}
@@ -121,10 +125,14 @@ export default async function SummaryPage() {
             )}
           </Card>
 
-          <form action={resetDemo} className="px-1">
-            <button className={`${secondaryButton} text-[15px]`}>Reset data demo</button>
-            <p className="mt-2 text-sm text-ink-muted">Mengembalikan toko demo Anda ke kondisi awal. Toko pengunjung lain tidak berubah.</p>
-          </form>
+          {/* Two steps without JavaScript: open the box, then confirm. */}
+          <details className="px-1">
+            <summary className="w-fit cursor-pointer py-2 text-[15px] font-medium text-accent underline underline-offset-2">Reset data demo</summary>
+            <form action={resetDemo} className="mt-1">
+              <p className="mb-2 text-sm text-ink-muted">Semua pesanan dan riwayat di toko demo Anda dihapus, lalu stok kembali ke awal. Toko pengunjung lain tidak berubah.</p>
+              <button className={`${secondaryButton} text-[15px]`}>Ya, reset toko demo saya</button>
+            </form>
+          </details>
         </div>
       </div>
     </>

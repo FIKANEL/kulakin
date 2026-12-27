@@ -20,6 +20,7 @@ export type InventoryRow = {
   minStock: number;
   avgWeeklySales: number; // average of the last 4 weeks
   daysOfCover: number | null; // how many days current stock lasts; null = no recent sales
+  daysWithIncoming: number | null; // the same, counting what is already ordered
   status: StockStatus;
 };
 
@@ -69,6 +70,7 @@ export async function getInventory(storeId: number): Promise<InventoryRow[]> {
       minStock: r.minStock,
       avgWeeklySales,
       daysOfCover,
+      daysWithIncoming: daily > 0 ? Math.round(((r.qty + r.incoming) / daily) * 10) / 10 : null,
       status: stockStatus(r.qty, r.minStock, daysOfCover),
     };
   });

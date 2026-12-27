@@ -50,7 +50,7 @@ export async function toggleSupplierFailure(formData: FormData) {
     storeId: session.storeId,
     actor: `user:${session.userId}`,
     action: "supplier_failure_toggled",
-    detail: { supplierId: id, simulateFailure: !sup.simulateFailure },
+    detail: { supplierId: id, supplier: sup.name, simulateFailure: !sup.simulateFailure },
   });
   revalidatePath("/supplier");
 }
