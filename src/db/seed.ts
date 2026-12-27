@@ -50,7 +50,7 @@ export async function createDemoStore(db: Db, opts: SeedOptions = {}) {
       .insert(s.stores)
       .values({ name: "Toko Kelontong Bu Sari", ownerId: user.id, city: "Surabaya", notifyContact: "+62 812-0000-0000 (dummy)" })
       .returning();
-    const counts = await fillStore(tx, store.id, opts, true);
+    const counts = await fillStore(tx, store.id, opts);
     return { userId: user.id, storeId: store.id, ...counts };
   });
 }
@@ -58,9 +58,9 @@ export async function createDemoStore(db: Db, opts: SeedOptions = {}) {
 // "Reset data demo": back to the first day, only for this visitor's store.
 export async function resetDemoStore(db: Db, storeId: number) {
   await db.transaction(async (tx) => {
-    await tx.select({ id: s.stores.id }).from(s.stores).where(eq(s.stores.id, storeId)).for("update"); // two resets at once: one after the other
+    const [store] = await tx.select({ ownerId: s.stores.ownerId }).from(s.stores).where(eq(s.stores.id, storeId)).for("update"); // two resets at once: one after the other
     await clearStore(tx, storeId);
-    await fillStore(tx, storeId);
+    await fillStore(tx, storeId, {}, store.ownerId);
   });
 }
 
@@ -95,7 +95,7 @@ async function clearStore(tx: Tx, storeId: number) {
   await tx.delete(s.products).where(eq(s.products.storeId, storeId));
 }
 
-async function fillStore(tx: Tx, storeId: number, opts: SeedOptions = {}, created = false) {
+async function fillStore(tx: Tx, storeId: number, opts: SeedOptions = {}, resetBy?: number) {
   const rand = rng(20270106);
 
   const products = await tx
@@ -171,8 +171,8 @@ async function fillStore(tx: Tx, storeId: number, opts: SeedOptions = {}, create
 
   await tx.insert(s.auditLog).values({
     storeId,
-    actor: "system",
-    action: created ? "demo_created" : "demo_reset",
+    actor: resetBy ? `user:${resetBy}` : "system",
+    action: resetBy ? "demo_reset" : "demo_created",
     detail: { products: products.length, suppliers: suppliers.length, salesRows: saleRows.length },
   });
 

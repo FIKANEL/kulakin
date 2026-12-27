@@ -4,7 +4,7 @@ import { getSession } from "./auth";
 
 export async function requireSession() {
   const session = await getSession();
-  if (!session) return { session: null, res: NextResponse.json({ error: "Silakan masuk dulu." }, { status: 401 }) } as const;
+  if (!session) return { session: null, res: NextResponse.json({ error: "Anda sudah keluar dari toko demo. Muat ulang halaman ini untuk masuk lagi." }, { status: 401 }) } as const;
   return { session, res: null } as const;
 }
 

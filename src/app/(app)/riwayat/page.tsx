@@ -30,6 +30,12 @@ const REQ_STATUS: Record<string, [Tone, string]> = {
   rejected: ["neutral", "Ditolak"],
 };
 
+function actionLabel(action: string, detail: unknown) {
+  const results = (detail as { results?: { status: string }[] } | null)?.results;
+  if (results?.length && results.every((r) => r.status === "failed")) return "Pesanan gagal dikirim";
+  return ACTION_LABEL[action] ?? action;
+}
+
 // One readable line per audit entry: who did it, and the number that matters.
 function describe(actor: string, detail: unknown): string {
   const d = detail as { goal?: string; summary?: string; note?: string | null; total?: number; results?: { status: string }[]; simulateFailure?: boolean; supplier?: string };
@@ -110,7 +116,7 @@ export default async function HistoryPage() {
             {audit.map((a) => (
               <li key={a.id} className="px-4 py-2.5 text-[15px]">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <span className="font-medium">{ACTION_LABEL[a.action] ?? a.action}</span>
+                  <span className="font-medium">{actionLabel(a.action, a.detail)}</span>
                   <span className="text-sm text-ink-faint">{formatWib(a.createdAt)}</span>
                 </div>
                 <p className="text-sm text-ink-muted wrap-anywhere">{describe(a.actor, a.detail)}</p>

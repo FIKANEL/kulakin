@@ -42,7 +42,7 @@ export default async function SupplierPage() {
         <Table
           head={
             <tr>
-              <th className={th}>Barang</th>
+              <th className={`${th} sticky left-0 bg-surface`}>Barang</th>
               {suppliers.map((s) => (
                 <th key={s.id} className="px-3 py-2 text-right align-bottom font-medium sm:px-4">
                   {s.name}
@@ -55,7 +55,7 @@ export default async function SupplierPage() {
             const cheapest = Math.min(...p.offers.map((o) => o.unitCost));
             return (
               <tr key={p.productId}>
-                <td className={td}>{p.productName}</td>
+                <td className={`${td} sticky left-0 bg-surface`}>{p.productName}</td>
                 {suppliers.map((s) => {
                   const offer = p.offers.find((o) => o.supplierId === s.id);
                   return (
