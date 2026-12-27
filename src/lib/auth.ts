@@ -1,34 +1,26 @@
-// Minimal demo authentication: one signed cookie holding the user id.
+// Minimal demo authentication: one signed cookie holding the user id and an expiry date.
 // Why not a full auth library: the competition only needs a one-click demo login,
 // and a signed cookie is easy to explain and has no external dependency.
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
+import { isSignedBy, sign } from "./secret";
 
 export const SESSION_COOKIE = "kulakin_session";
 
-function secret() {
-  const v = process.env.AUTH_SECRET;
-  if (!v || v.length < 16) throw new Error("AUTH_SECRET must be set (min 16 chars)");
-  return v;
-}
+export const SESSION_DAYS = 14;
 
+// Cookie = "<user id>.<expiry>.<signature>". Changing the id or the expiry breaks the signature.
 export function signSession(userId: number): string {
-  const sig = createHmac("sha256", secret()).update(String(userId)).digest("base64url");
-  return `${userId}.${sig}`;
+  const body = `${userId}.${Date.now() + SESSION_DAYS * 24 * 3600 * 1000}`;
+  return `${body}.${sign("session", body)}`;
 }
 
 export function verifySession(token: string | undefined): number | null {
-  if (!token) return null;
-  const [id, sig] = token.split(".");
-  if (!id || !sig) return null;
-  const expected = createHmac("sha256", secret()).update(id).digest("base64url");
-  const a = Buffer.from(sig);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-  return Number(id);
+  const [id, expires, signature] = (token ?? "").split(".");
+  if (!id || !expires || !signature || !isSignedBy("session", `${id}.${expires}`, signature)) return null;
+  return Number(expires) > Date.now() ? Number(id) : null;
 }
 
 export type Session = { userId: number; userName: string; storeId: number; storeName: string };

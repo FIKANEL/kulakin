@@ -6,15 +6,16 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
-import { signWebhook } from "@/lib/agent/tools";
+import { isSignedBy } from "@/lib/secret";
 
 export async function POST(req: Request) {
   const raw = await req.text();
-  if (req.headers.get("x-signature") !== signWebhook(raw)) {
-    return NextResponse.json({ error: "Tanda tangan webhook tidak valid" }, { status: 401 });
-  }
   const key = req.headers.get("idempotency-key");
   if (!key) return NextResponse.json({ error: "Idempotency-Key wajib" }, { status: 400 });
+  // The key is part of the signature, so a copied webhook cannot be replayed as a new order.
+  if (!isSignedBy("webhook", `${key}.${raw}`, req.headers.get("x-signature") ?? "")) {
+    return NextResponse.json({ error: "Tanda tangan webhook tidak valid" }, { status: 401 });
+  }
 
   const body = JSON.parse(raw) as { supplier_id: number; po_number: string; total: number };
   const [supplier] = await db.select().from(s.suppliers).where(eq(s.suppliers.id, body.supplier_id));
