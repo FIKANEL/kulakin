@@ -1,7 +1,8 @@
 // Formatting helpers. All user-facing money is Rupiah, all times are WIB (Asia/Jakarta).
 
+// The space does not break, so "Rp" never ends a line without its number.
 export function rupiah(n: number): string {
-  return "Rp " + Math.round(n).toLocaleString("id-ID");
+  return "Rp\u00a0" + Math.round(n).toLocaleString("id-ID");
 }
 
 // Indonesian number: 209,8 and 1.500.

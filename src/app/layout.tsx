@@ -6,7 +6,7 @@ import "./globals.css";
 const body = Work_Sans({ variable: "--font-body", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Kulakin: asisten kulakan toko kelontong",
+  title: { default: "Kulakin: asisten kulakan toko kelontong", template: "%s | Kulakin" },
   description: "Agen AI yang menyusun belanja stok sesuai budget. Pesanan baru dikirim setelah pemilik toko menyetujui.",
 };
 

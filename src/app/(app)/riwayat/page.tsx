@@ -7,7 +7,10 @@ import { getSession } from "@/lib/auth";
 import { rupiah, formatWib } from "@/lib/format";
 import { Badge, Card, CardHeader, EmptyState, PageHeader, Table, th, td, tdNum, type Tone } from "@/components/ui";
 
+export const metadata = { title: "Riwayat" };
+
 const ACTION_LABEL: Record<string, string> = {
+  demo_created: "Toko demo dibuat",
   demo_reset: "Data demo direset",
   agent_run_started: "Tugas diberikan ke agen",
   approval_requested: "Agen meminta persetujuan",
@@ -15,20 +18,22 @@ const ACTION_LABEL: Record<string, string> = {
   action_approved_with_edits: "Pemilik mengubah lalu menyetujui",
   action_rejected: "Pemilik menolak",
   purchase_orders_submitted: "Pesanan dikirim ke supplier",
-  supplier_failure_toggled: "Simulasi gangguan supplier diubah",
+  supplier_failure_toggled: "Uji gangguan supplier",
 };
 
 const REQ_STATUS: Record<string, [Tone, string]> = {
   pending: ["warn", "Menunggu"],
   approved: ["accent", "Disetujui"],
   executed: ["ok", "Terkirim"],
+  partial: ["warn", "Terkirim sebagian"],
   failed: ["danger", "Gagal"],
   rejected: ["neutral", "Ditolak"],
 };
 
 // One readable line per audit entry: who did it, and the number that matters.
 function describe(actor: string, detail: unknown): string {
-  const d = detail as { goal?: string; summary?: string; note?: string | null; total?: number; results?: { status: string }[]; simulateFailure?: boolean };
+  const d = detail as { goal?: string; summary?: string; note?: string | null; total?: number; results?: { status: string }[]; simulateFailure?: boolean; supplier?: string };
+  if (d.simulateFailure !== undefined) return `Pemilik: ${d.supplier ?? "supplier"} ${d.simulateFailure ? "dibuat gangguan" : "dipulihkan"}`;
   const who = actor.startsWith("user:") ? "Pemilik" : actor.startsWith("agent:") ? `Agen, tugas ${actor.split(":")[2]}` : "Sistem";
   const failed = d.results?.filter((r) => r.status === "failed").length ?? 0;
   const what = d.goal ?? d.summary ?? d.note ?? (d.results ? `${d.results.length} pesanan, ${rupiah(d.total ?? 0)}${failed ? `, ${failed} gagal` : ""}` : null);
@@ -63,8 +68,8 @@ export default async function HistoryPage() {
           <Table
             head={
               <tr>
-                <th className={th}>Waktu</th>
-                <th className={th}>Aksi</th>
+                <th className={`${th} hidden lg:table-cell`}>Waktu</th>
+                <th className={`${th} hidden xl:table-cell`}>Aksi</th>
                 <th className={th}>Tugas</th>
                 <th className={`${th} text-right`}>Nilai</th>
                 <th className={th}>Status</th>
@@ -75,15 +80,19 @@ export default async function HistoryPage() {
               const [tone, label] = REQ_STATUS[r.status] ?? ["neutral", r.status];
               return (
                 <tr key={r.id}>
-                  <td className={`${td} whitespace-nowrap text-ink-muted`}>{formatWib(r.createdAt)}</td>
-                  <td className={td}>{r.toolName === "submit_purchase_order" ? "Kirim pesanan ke supplier" : "Kirim pesan WhatsApp (simulasi)"}</td>
-                  <td className={td}>
+                  <td className={`${td} hidden whitespace-nowrap text-ink-muted lg:table-cell`}>{formatWib(r.createdAt)}</td>
+                  <td className={`${td} hidden xl:table-cell`}>{r.toolName === "submit_purchase_order" ? "Kirim pesanan ke supplier" : "Kirim pesan WhatsApp (simulasi)"}</td>
+                  <td className={`${td} wrap-anywhere`}>
                     <Link href={`/asisten?run=${r.runId}`} className="text-accent underline underline-offset-2 hover:no-underline">
                       {goal.length > 60 ? goal.slice(0, 60) + "..." : goal}
                     </Link>
+                    <p className="text-sm text-ink-muted lg:hidden">{formatWib(r.createdAt)}</p>
                     {r.decisionNote && <p className="text-sm text-ink-faint">Catatan: {r.decisionNote}</p>}
                   </td>
-                  <td className={tdNum}>{r.impactRupiah ? rupiah(r.impactRupiah) : "-"}</td>
+                  <td className={tdNum}>
+                    {r.impactRupiah ? rupiah(r.impactRupiah) : "-"}
+                    {r.status === "partial" && <span className="block text-sm text-ink-muted">terkirim {rupiah((r.result as { totalSent: number }).totalSent)}</span>}
+                  </td>
                   <td className={td}>
                     <Badge tone={tone}>{label}</Badge>
                   </td>
@@ -104,7 +113,7 @@ export default async function HistoryPage() {
                   <span className="font-medium">{ACTION_LABEL[a.action] ?? a.action}</span>
                   <span className="text-sm text-ink-faint">{formatWib(a.createdAt)}</span>
                 </div>
-                <p className="text-sm text-ink-muted">{describe(a.actor, a.detail)}</p>
+                <p className="text-sm text-ink-muted wrap-anywhere">{describe(a.actor, a.detail)}</p>
               </li>
             ))}
           </ul>
@@ -118,7 +127,7 @@ export default async function HistoryPage() {
               {notes.map((n) => (
                 <li key={n.id} className="px-4 py-2.5 text-sm">
                   <p className="text-sm text-ink-faint">
-                    ke {n.recipient} · {formatWib(n.createdAt)}
+                    ke {n.recipient}, {formatWib(n.createdAt)}
                   </p>
                   <p className="mt-1 whitespace-pre-line">{n.message}</p>
                 </li>

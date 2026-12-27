@@ -4,6 +4,8 @@ import { getSalesSummary, type ProductTrend } from "@/lib/store-data";
 import { angka, rupiah, formatDateId } from "@/lib/format";
 import { Card, CardHeader, PageHeader, Table, th, td, tdNum } from "@/components/ui";
 
+export const metadata = { title: "Penjualan" };
+
 function Change({ pct }: { pct: number | null }) {
   if (pct === null) return <span className="text-ink-faint">-</span>;
   const tone = pct > 5 ? "text-ok" : pct < -5 ? "text-danger" : "text-ink-muted";
@@ -17,7 +19,7 @@ function TrendTable({ rows, showChange }: { rows: ProductTrend[]; showChange: bo
         <tr>
           <th className={th}>Barang</th>
           <th className={`${th} text-right`}>4 minggu ini</th>
-          <th className={`${th} hidden text-right sm:table-cell`}>Sebelumnya</th>
+          <th className={`${th} hidden text-right xl:table-cell`}>Sebelumnya</th>
           {showChange && <th className={`${th} text-right`}>Perubahan</th>}
         </tr>
       }
@@ -26,7 +28,7 @@ function TrendTable({ rows, showChange }: { rows: ProductTrend[]; showChange: bo
         <tr key={r.productId}>
           <td className={td}>{r.name}</td>
           <td className={tdNum}>{angka(r.unitsLast4w)}</td>
-          <td className={`${tdNum} hidden sm:table-cell`}>{angka(r.unitsPrev4w)}</td>
+          <td className={`${tdNum} hidden xl:table-cell`}>{angka(r.unitsPrev4w)}</td>
           {showChange && (
             <td className={tdNum}>
               <Change pct={r.changePct} />
@@ -52,7 +54,7 @@ export default async function SalesPage() {
         <CardHeader title="Omzet per minggu" hint="Dalam juta rupiah. Batang paling kanan adalah minggu terakhir." />
         <ol className="flex gap-1.5 px-4 pt-4 pb-3 sm:gap-3">
           {weeks.map((w, i) => (
-            <li key={w.weekStart} className="min-w-0 flex-1 text-center text-sm tabular-nums">
+            <li key={w.weekStart} className="min-w-0 flex-1 text-center text-xs tabular-nums sm:text-sm">
               <div className="flex h-44 flex-col justify-end" title={rupiah(w.revenue)}>
                 <span className={i === weeks.length - 1 ? "font-bold" : "text-ink-muted"}>{angka(w.revenue / 1_000_000)}</span>
                 {/* 152px = chart height minus the label row; bars always start at zero */}

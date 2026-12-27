@@ -37,7 +37,7 @@ export function Sidebar({ storeName, userName, logout }: { storeName: string; us
               key={href}
               href={href}
               aria-current={isActive(href) ? "page" : undefined}
-              className={`flex min-h-11 items-center gap-3 rounded px-3 ${isActive(href) ? "bg-white font-bold text-accent-strong" : "text-white hover:bg-white/10"}`}
+              className={`flex min-h-11 items-center gap-3 rounded px-3 -outline-offset-4 ${isActive(href) ? "bg-white font-bold text-accent-strong" : "text-white hover:bg-white/10 focus-visible:outline-white"}`}
             >
               <Icon size={18} aria-hidden />
               {label}
@@ -47,7 +47,7 @@ export function Sidebar({ storeName, userName, logout }: { storeName: string; us
         <div className="flex items-center justify-between px-5 py-4 text-sm">
           <span className="truncate text-white/80">{userName}, akun demo</span>
           <form action={logout}>
-            <button className="font-medium underline underline-offset-2 hover:no-underline focus-visible:outline-white">Keluar</button>
+            <button className="font-medium underline underline-offset-2 hover:no-underline rounded-sm focus-visible:outline-white">Keluar</button>
           </form>
         </div>
       </aside>
@@ -55,7 +55,10 @@ export function Sidebar({ storeName, userName, logout }: { storeName: string; us
       <header className="sticky top-0 z-20 bg-accent-strong text-white md:hidden">
         <div className="flex items-center justify-between gap-3 px-4 pt-2.5 pb-1">
           <p className="text-lg font-extrabold">Kulakin</p>
-          <p className="truncate text-sm text-white/80">{storeName}</p>
+          <p className="min-w-0 flex-1 truncate text-right text-sm text-white/80">{storeName}</p>
+          <form action={logout}>
+            <button className="-my-2 min-h-10 text-sm font-medium underline underline-offset-2 focus-visible:outline-white">Keluar</button>
+          </form>
         </div>
         <nav ref={bar} className="no-scrollbar flex gap-1 overflow-x-auto px-2 pb-2" aria-label="Menu utama">
           {NAV.map(({ href, label }) => (
@@ -63,7 +66,7 @@ export function Sidebar({ storeName, userName, logout }: { storeName: string; us
               key={href}
               href={href}
               aria-current={isActive(href) ? "page" : undefined}
-              className={`flex min-h-10 shrink-0 items-center rounded px-3 text-[15px] ${isActive(href) ? "bg-white font-bold text-accent-strong" : "text-white"}`}
+              className={`flex min-h-10 shrink-0 items-center rounded px-3 text-[15px] -outline-offset-4 ${isActive(href) ? "bg-white font-bold text-accent-strong" : "text-white focus-visible:outline-white"}`}
             >
               {label}
             </Link>

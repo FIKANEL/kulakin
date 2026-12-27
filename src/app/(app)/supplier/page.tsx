@@ -5,6 +5,8 @@ import { rupiah } from "@/lib/format";
 import { toggleSupplierFailure } from "@/app/actions";
 import { Badge, Card, CardHeader, PageHeader, Table, th, td, tdNum, secondaryButton } from "@/components/ui";
 
+export const metadata = { title: "Supplier" };
+
 export default async function SupplierPage() {
   const session = await getSession();
   if (!session) redirect("/masuk");
@@ -36,13 +38,13 @@ export default async function SupplierPage() {
       </Card>
 
       <Card className="mt-6">
-        <CardHeader title="Perbandingan harga beli" hint="Harga satuan. Angka di bawahnya kelipatan pembelian. Tebal berarti termurah." />
+        <CardHeader title="Perbandingan harga beli" hint="Harga satuan. Angka di bawahnya kelipatan pembelian. Tebal berarti termurah. Di layar kecil, geser tabel ke samping." />
         <Table
           head={
             <tr>
               <th className={th}>Barang</th>
               {suppliers.map((s) => (
-                <th key={s.id} className={`${th} text-right`}>
+                <th key={s.id} className="px-3 py-2 text-right align-bottom font-medium sm:px-4">
                   {s.name}
                 </th>
               ))}
