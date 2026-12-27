@@ -72,6 +72,13 @@ describe("planPurchase", () => {
     expect(d.note).toMatch(/minimum order/);
   });
 
+  it("names the real reason when only a few goods were asked for", () => {
+    const strict = offers.map((o) => ({ ...o, minOrder: 900_000 }));
+    const few = products.map((p) => (p.productId === products[0].productId ? { ...p, minStock: p.qty + 1, avgWeeklySales: 0 } : p));
+    expect(planPurchase({ products: few, offers: strict, budget: 5_000_000, onlyProductIds: [products[0].productId] }).note).toMatch(/Kebutuhan barang ini hanya/);
+    expect(planPurchase({ products, offers, budget: 5_000_000, onlyProductIds: [9999] }).note).toMatch(/tidak ada di daftar toko/);
+  });
+
   it("reports the sales saved by the order", () => {
     const d = planPurchase({ products, offers, budget: 5_000_000 });
     // without an order: 18 pouches of oil (21 - 3) and 4 bags of sugar (14 - 10) cannot be sold

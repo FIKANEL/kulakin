@@ -10,6 +10,8 @@
 //                 leaves the least sales lost to empty shelves in the next 7 days (delivery time counts).
 //                 Equal? Then the one that covers the most of the need for the same budget, i.e. the better prices.
 
+import { rupiah } from "@/lib/format";
+
 export type PlannerProduct = {
   productId: number;
   name: string;
@@ -177,10 +179,23 @@ export function planPurchase(input: {
     note:
       lines.length > 0
         ? undefined
-        : needs.length === 0
-          ? "Stok semua barang masih cukup, tidak perlu belanja."
-          : "Budget ini belum mencapai minimum order supplier mana pun.",
+        : emptyReason(input, needs, offers, budget),
   };
+}
+
+// Why nothing can be ordered. The agent passes this on, so it has to name the real cause.
+function emptyReason(input: { products: PlannerProduct[]; onlyProductIds?: number[] }, needs: Need[], offers: PlannerOffer[], budget: number) {
+  const only = input.onlyProductIds?.length ? input.products.filter((p) => input.onlyProductIds!.includes(p.productId)) : null;
+  if (only?.length === 0) return "Barang yang diminta tidak ada di daftar toko ini.";
+  if (needs.length === 0) return only ? `Stok ${only.map((p) => p.name).join(", ")} masih cukup untuk target ini.` : "Stok semua barang masih cukup, tidak perlu belanja.";
+  // What the needs would cost at the cheapest offers. Below every minimum order: more budget would not help.
+  const cost = needs.reduce((sum, n) => {
+    const packs = offers.filter((o) => o.productId === n.product.productId).map((o) => Math.ceil(n.qty / o.packSize) * o.packSize * o.unitCost);
+    return packs.length ? sum + Math.min(...packs) : sum;
+  }, 0);
+  const lowestMinimum = Math.min(...offers.map((o) => o.minOrder));
+  if (cost < lowestMinimum && budget >= cost) return `Kebutuhan barang ini hanya sekitar ${rupiah(cost)}, belum mencapai minimum order supplier (paling rendah ${rupiah(lowestMinimum)}). Tambahkan barang lain supaya bisa dipesan.`;
+  return "Budget ini belum mencapai minimum order supplier mana pun.";
 }
 
 // Plain words for the owner; the numbers behind it are in combinationsChecked and combinationsBelowMinOrder.
