@@ -34,6 +34,13 @@ function toContents(messages: ChatMessage[]): Content[] {
   return out;
 }
 
+function friendlyMessage(timedOut: boolean, status: number | undefined) {
+  if (timedOut) return "Model AI terlalu lama menjawab. Coba lagi sebentar lagi.";
+  if (status === 429) return "Kuota model AI sedang habis. Coba lagi beberapa menit lagi.";
+  if (status === 400 || status === 401 || status === 403) return "Model AI menolak permintaan. Pengaturan API key perlu dicek.";
+  return "Model AI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.";
+}
+
 export function createGeminiProvider(apiKey: string, model: string, thinkingLevel?: ThinkingLevel): LlmProvider {
   const ai = new GoogleGenAI({ apiKey });
   const name = `gemini:${model}`;
@@ -72,7 +79,7 @@ export function createGeminiProvider(apiKey: string, model: string, thinkingLeve
         }));
         const text = content?.parts?.filter((p) => p.text && !p.thought).map((p) => p.text).join("").trim() || undefined;
         if (!content || (!text && calls.length === 0)) {
-          throw new LlmError(`Model mengembalikan respons kosong (${res.candidates?.[0]?.finishReason ?? "unknown"})`, true);
+          throw new LlmError("Model AI memberi jawaban kosong. Coba lagi sebentar lagi.", true);
         }
         return {
           text,
@@ -88,8 +95,11 @@ export function createGeminiProvider(apiKey: string, model: string, thinkingLeve
         if (e instanceof LlmError) throw e;
         const msg = e instanceof Error ? e.message : String(e);
         const status = (e as { status?: number }).status;
-        const retryable = controller.signal.aborted || status === 429 || (status !== undefined && status >= 500);
-        throw new LlmError(controller.signal.aborted ? "Model tidak merespons (timeout)" : `Gemini error: ${msg}`, retryable);
+        // No status = the connection broke or the answer was not JSON. Both are worth another try.
+        const retryable = controller.signal.aborted || status === undefined || status === 429 || status >= 500;
+        // The raw message is for the server log only: it can contain project details and means nothing to a shop owner.
+        console.error(`[llm] ${name} status=${status ?? "none"}: ${msg.slice(0, 300)}`);
+        throw new LlmError(friendlyMessage(controller.signal.aborted, status), retryable);
       } finally {
         clearTimeout(timer);
       }
