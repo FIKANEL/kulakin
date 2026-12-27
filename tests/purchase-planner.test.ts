@@ -1,6 +1,6 @@
 // Unit tests for the deterministic purchase planner (no database needed).
 import { describe, expect, it } from "vitest";
-import { planPurchase, type PlannerOffer, type PlannerProduct } from "@/lib/purchase-planner";
+import { planPurchase, type PlannerOffer, type PlannerProduct, lostSalesNext7Days } from "@/lib/purchase-planner";
 
 const products: PlannerProduct[] = [
   // ~1 day of stock left: critical
@@ -14,11 +14,11 @@ const products: PlannerProduct[] = [
 ];
 
 const offers: PlannerOffer[] = [
-  { productId: 1, supplierId: 10, supplierName: "A", unitCost: 34000, packSize: 6, inStock: true, minOrder: 0 },
-  { productId: 1, supplierId: 11, supplierName: "B", unitCost: 33000, packSize: 6, inStock: true, minOrder: 0 },
-  { productId: 2, supplierId: 10, supplierName: "A", unitCost: 16500, packSize: 10, inStock: true, minOrder: 0 },
-  { productId: 3, supplierId: 10, supplierName: "A", unitCost: 18000, packSize: 12, inStock: true, minOrder: 0 },
-  { productId: 4, supplierId: 10, supplierName: "A", unitCost: 27000, packSize: 5, inStock: true, minOrder: 0 },
+  { productId: 1, supplierId: 10, supplierName: "A", unitCost: 34000, packSize: 6, leadTimeDays: 1, inStock: true, minOrder: 0 },
+  { productId: 1, supplierId: 11, supplierName: "B", unitCost: 33000, packSize: 6, leadTimeDays: 1, inStock: true, minOrder: 0 },
+  { productId: 2, supplierId: 10, supplierName: "A", unitCost: 16500, packSize: 10, leadTimeDays: 1, inStock: true, minOrder: 0 },
+  { productId: 3, supplierId: 10, supplierName: "A", unitCost: 18000, packSize: 12, leadTimeDays: 1, inStock: true, minOrder: 0 },
+  { productId: 4, supplierId: 10, supplierName: "A", unitCost: 27000, packSize: 5, leadTimeDays: 1, inStock: true, minOrder: 0 },
 ];
 
 describe("planPurchase", () => {
@@ -77,5 +77,23 @@ describe("planPurchase", () => {
     // without an order: 18 pouches of oil (21 - 3) and 4 bags of sugar (14 - 10) cannot be sold
     expect(d.lostSalesWithoutOrder).toBe(18 * 38000 + 4 * 18500);
     expect(d.lostSalesWithOrder).toBe(0);
+  });
+
+  it("with money to spare it picks the better prices, not the smallest total", () => {
+    const two: PlannerOffer[] = [
+      { productId: 1, supplierId: 10, supplierName: "Mahal", unitCost: 36000, packSize: 6, leadTimeDays: 1, inStock: true, minOrder: 0 },
+      { productId: 1, supplierId: 11, supplierName: "Murah", unitCost: 33000, packSize: 6, leadTimeDays: 1, inStock: true, minOrder: 0 },
+      { productId: 2, supplierId: 10, supplierName: "Mahal", unitCost: 17500, packSize: 10, leadTimeDays: 1, inStock: true, minOrder: 0 },
+      { productId: 2, supplierId: 11, supplierName: "Murah", unitCost: 16500, packSize: 10, leadTimeDays: 1, inStock: true, minOrder: 0 },
+    ];
+    const d = planPurchase({ products, offers: two, budget: 1_900_000 });
+    expect(d.lines.every((l) => l.supplierName === "Murah")).toBe(true);
+  });
+
+  it("goods that arrive late do not save the sales of the days before", () => {
+    const p = [{ ...products[0], qty: 0, incomingQty: 0, avgWeeklySales: 70, sellPrice: 1000 }];
+    expect(lostSalesNext7Days(p, new Map())).toBe(70_000);
+    expect(lostSalesNext7Days(p, new Map([[p[0].productId, { qty: 70, leadTimeDays: 0 }]]))).toBe(0);
+    expect(lostSalesNext7Days(p, new Map([[p[0].productId, { qty: 70, leadTimeDays: 2 }]]))).toBe(20_000);
   });
 });

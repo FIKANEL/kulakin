@@ -7,7 +7,8 @@
 //   2. Baskets  – try every combination of suppliers. Inside a combination each product goes to its cheapest
 //                 supplier, and the budget is spent on the items that run out first.
 //   3. Choice   – drop combinations that break a supplier's minimum order, then keep the one that
-//                 leaves the least sales lost to empty shelves in the next 7 days.
+//                 leaves the least sales lost to empty shelves in the next 7 days (delivery time counts).
+//                 Equal? Then the one that covers the most of the need for the same budget, i.e. the better prices.
 
 export type PlannerProduct = {
   productId: number;
@@ -26,6 +27,7 @@ export type PlannerOffer = {
   supplierName: string;
   unitCost: number;
   packSize: number;
+  leadTimeDays: number;
   inStock: boolean;
   minOrder: number;
 };
@@ -114,8 +116,8 @@ export function planPurchase(input: {
       belowMin++;
       continue;
     }
-    basket.lostSales = lostSalesNext7Days(input.products, basket.bought);
-    if (!best || basket.lostSales < best.lostSales || (basket.lostSales === best.lostSales && basket.total < best.total)) best = basket;
+    basket.lostSales = lostSalesNext7Days(input.products, arrivals(basket));
+    if (!best || isBetter(basket, best)) best = basket;
   }
 
   const bought = best?.bought ?? new Map<number, number>();
@@ -171,7 +173,7 @@ export function planPurchase(input: {
     lostSalesWithOrder: best ? best.lostSales : without,
     combinationsChecked: checked,
     combinationsBelowMinOrder: belowMin,
-    supplierChoice: `Dari ${checked} kombinasi supplier, ${belowMin} gugur karena tidak mencapai minimum order. Yang dipilih paling menekan penjualan hilang minggu ini.`,
+    supplierChoice: choiceText(best, checked, belowMin),
     note:
       lines.length > 0
         ? undefined
@@ -181,16 +183,40 @@ export function planPurchase(input: {
   };
 }
 
+// Plain words for the owner; the numbers behind it are in combinationsChecked and combinationsBelowMinOrder.
+function choiceText(best: Basket | null, checked: number, belowMin: number) {
+  if (!best) return "";
+  const names = best.suppliers.map((x) => x.supplierName).join(" dan ");
+  return `${names} dipilih karena minimum order-nya tercapai dan pilihan ini paling sedikit menyisakan rak kosong minggu ini (${checked} kombinasi supplier dibandingkan, ${belowMin} tidak memenuhi minimum order).`;
+}
+
 export function urgencyOf(available: number, daysOfCover: number | null): Urgency {
   if (available <= 0 || (daysOfCover !== null && daysOfCover < 3)) return "kritis";
   return daysOfCover !== null && daysOfCover < 7 ? "menipis" : "normal";
 }
 
-export function lostSalesNext7Days(products: PlannerProduct[], bought: Map<number, number>): number {
+// Sales value (not profit) lost to empty shelves in the next 7 days. Goods only help from the day they arrive.
+export function lostSalesNext7Days(products: PlannerProduct[], arriving: Map<number, { qty: number; leadTimeDays: number }>): number {
   return products.reduce((sum, p) => {
-    const missing = p.avgWeeklySales - p.qty - p.incomingQty - (bought.get(p.productId) ?? 0);
-    return sum + Math.max(0, Math.round(missing)) * p.sellPrice;
+    const have = p.qty + p.incomingQty;
+    const missing = p.avgWeeklySales - have;
+    if (missing <= 0) return sum;
+    const daily = p.avgWeeklySales / 7;
+    const order = arriving.get(p.productId);
+    const daysHelped = order ? Math.max(0, 7 - Math.max(have / daily, order.leadTimeDays)) : 0;
+    const saved = order ? Math.min(order.qty, daily * daysHelped) : 0;
+    return sum + Math.max(0, Math.round(missing - saved)) * p.sellPrice;
   }, 0);
+}
+
+function isBetter(a: Basket, b: Basket) {
+  if (a.lostSales !== b.lostSales) return a.lostSales < b.lostSales;
+  if (a.needCovered !== b.needCovered) return a.needCovered > b.needCovered;
+  return a.total < b.total;
+}
+
+function arrivals(b: Basket) {
+  return new Map([...b.bought].map(([id, qty]) => [id, { qty, leadTimeDays: b.offerOf.get(id)!.leadTimeDays }]));
 }
 
 type Basket = {
@@ -198,6 +224,7 @@ type Basket = {
   offerOf: Map<number, PlannerOffer>;
   total: number;
   suppliers: { supplierId: number; supplierName: string; total: number; minOrder: number }[];
+  needCovered: number; // sales value of the need this basket fills
   lostSales: number;
 };
 
@@ -234,6 +261,7 @@ function fillBasket(needs: Need[], offers: PlannerOffer[], budget: number, cover
   }
   for (const n of needs) buyUpTo(n, n.qty);
 
+  const needCovered = needs.reduce((sum, n) => sum + Math.min(bought.get(n.product.productId) ?? 0, n.qty) * n.product.sellPrice, 0);
   const suppliers = new Map<number, Basket["suppliers"][number]>();
   for (const [id, qty] of bought) {
     const o = offerOf.get(id)!;
@@ -241,5 +269,5 @@ function fillBasket(needs: Need[], offers: PlannerOffer[], budget: number, cover
     cur.total += qty * o.unitCost;
     suppliers.set(o.supplierId, cur);
   }
-  return { bought, offerOf, total: budget - remaining, suppliers: [...suppliers.values()], lostSales: 0 };
+  return { bought, offerOf, total: budget - remaining, suppliers: [...suppliers.values()], needCovered, lostSales: 0 };
 }

@@ -194,6 +194,7 @@ async function buildDraft(storeId: number, budget: number, coverDays?: number, o
         supplierName: o.supplierName,
         unitCost: o.unitCost,
         packSize: o.packSize,
+        leadTimeDays: o.leadTimeDays,
         inStock: o.inStock,
         minOrder: o.minOrder,
       })),
