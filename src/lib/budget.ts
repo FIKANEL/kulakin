@@ -26,7 +26,7 @@ export function ownerBudget(goal: string): number | null {
   let rest = text;
   for (const m of text.matchAll(AMOUNT)) {
     const [whole, minus1, rp, minus2, digits, unit] = m;
-    const grouped = /^\d{1,3}([.,]\d{3})+$/.test(digits) && !unit;
+    const grouped = /^\d{1,3}([.,]\d{3})+$/.test(digits) && (!unit || UNIT[unit] === 1_000); // "1.500rb" is 1.5 million
     const n = grouped ? Number(digits.replace(/[.,]/g, "")) : Number(digits.replace(",", "."));
     if (!rp && !unit && n < 10_000) continue;
     amounts.add(Math.round(n * (unit ? UNIT[unit] : 1)) * (minus1 || minus2 ? -1 : 1));

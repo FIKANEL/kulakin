@@ -10,6 +10,7 @@ describe("ownerBudget", () => {
     ["modal 400rb", 400_000],
     ["budgetnya 500k", 500_000],
     ["budget sejuta", 1_000_000],
+    ["budget 1.500rb", 1_500_000],
     ["budget dua juta", 2_000_000],
     ["budget satu setengah juta", 1_500_000],
     ["budget lima ratus ribu", 500_000],
@@ -37,6 +38,8 @@ describe("ownerBudget", () => {
     "budget 2 juta setengah",
     "budget 1-1,5 juta",
     "budget dua belas juta",
+    "Belanja 2 juta tapi rokok maksimal 300 ribu",
+    "budget antara 1 juta sampai 2 juta",
     "Persiapan akhir tahun 2026",
   ])("asks: %s", (goal) => expect(ownerBudget(goal)).toBeNull());
 });
