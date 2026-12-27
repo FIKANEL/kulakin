@@ -173,6 +173,8 @@ Tidak ada jalur kode lain yang memanggil `tool.run()` untuk tool WRITE dari runn
 
 **Budget pemilik** dibaca `ownerBudget()` dari kalimat pemilik, bukan dari angka yang dikirim Gemini. Alasannya: kalau Gemini keliru menulis 15.000.000, pagar yang memakai angka Gemini ikut naik. Bug ini ditemukan saat pemeriksaan 27 Des. Aturannya sengaja kaku: harus ada tepat satu angka uang. Pemeriksaan kedua menemukan "uang saya 5 juta, belanja cukup 1 juta saja" terbaca 5 juta, jadi sekarang kalimat dengan dua angka membuat agen bertanya.
 
+**Penolakan dengan catatan.** Kalau pemilik menolak dan menulis "minyak goreng cukup 6", Gemini mendapat catatan itu dan boleh mengajukan **satu** nota baru. `handleCall()` menolak nota yang isinya sama, dan penolakan kedua menutup tugas. Angka uang di catatan hanya bisa menurunkan budget, tidak pernah menaikkan (`budgetOf()`). Ini bagian yang tidak bisa dikerjakan tanpa model: tidak ada kode yang membaca "minyak goreng cukup 6".
+
 **Laporan akhir** ditulis Gemini, tetapi hasil pesanan di atasnya ditulis kode dari tabel `purchase_orders`, termasuk kalau hasilnya nol. Kalimat Gemini hanya ikut tampil kalau lolos `reportIsSafe()` di `report.ts`: (1) kalau pemilik menolak atau ada pesanan gagal, kalimatnya tidak dipakai; (2) setiap "Rp ..." harus ada di hasil tool; (3) kalau tidak ada pesanan, tidak boleh ada klaim terkirim; (4) kalau terkirim, tidak boleh ada klaim sebaliknya. Batasnya: ini pencocokan kata, bukan pemahaman bahasa. Karena itu catatan dari database selalu tampil lebih dulu.
 
 **Thought signature** (pasti ditanya kalau juri paham Gemini): model Gemini 3 mengirim teks terenkripsi berisi "jejak berpikir" di setiap jawaban yang memanggil fungsi. Teks itu **wajib** dikirim balik persis apa adanya di giliran berikutnya. Kalau tidak, Gemini menolak dengan error 400. Karena itu jawaban Gemini disimpan mentah (`raw`) di `agent_steps` dan diputar ulang di `gemini.ts`.
@@ -273,7 +275,7 @@ Prinsip UI (dinilai di UI/UX 10%):
 | "Kalau Gemini down saat demo?" | Timeout 17 detik, retry 1x, lalu pindah ke model cadangan (`gemini-3.1-flash-lite`). Berlaku juga untuk koneksi putus. Kalau gagalnya setelah pesanan terkirim, hasil pesanan tetap tampil karena ditulis dari database. |
 | "Kalau AI menaikkan budget sendiri?" | Tidak bisa. Budget dibaca dari kalimat pemilik oleh kode, dan dihitung untuk seluruh tugas, bukan per pengajuan. |
 | "Kalau AI bohong di laporannya?" | Hasil pesanan ditulis kode dari database. Kalimat AI yang bertentangan disembunyikan. |
-| "Kenapa ini bukan form dengan tombol Hitung?" | Hitungannya memang algoritma, dan itu disengaja. Bagian AI: memahami permintaan bebas ("rokok jangan dulu"), memilih data yang perlu dibaca, dan menjelaskan. Jujur saja: untuk permintaan yang selalu sama, form cukup. |
+| "Kenapa ini bukan form dengan tombol Hitung?" | Hitungannya memang algoritma, dan itu disengaja. Bagian AI: memahami permintaan bebas ("rokok jangan dulu") dan catatan penolakan ("minyak cukup 6"), memilih data yang perlu dibaca, dan menjelaskan. Jujur saja: untuk permintaan yang selalu sama, form cukup. |
 | "Kalau AI berputar terus?" | Batas 12 giliran dan 250 ribu token per tugas, plus batas 30 tugas per jam per alamat jaringan dan 200 untuk semua. |
 | "Webhook supplier bisa dipalsukan?" | Ditandatangani HMAC-SHA256, termasuk Idempotency-Key-nya. Webhook palsu atau salinan yang diputar ulang dengan key lain ditolak 401 (ada test-nya). |
 | "Login-nya aman?" | Cookie ditandatangani HMAC, berlaku 14 hari, `httpOnly`, dan `sameSite=lax`. Untuk lomba, setiap pengunjung mendapat toko demo sendiri tanpa password. Produksi nyata perlu login sungguhan (ada di roadmap). |
@@ -298,8 +300,8 @@ npx vitest run tests/purchase-planner.test.ts   # hanya algoritma, tidak butuh d
 npx vitest run -t "reject"                # satu test berdasarkan nama
 ```
 
-- `purchase-planner.test.ts`: 9 test algoritma. `budget.test.ts`: 31 test pembacaan budget.
-- `agent-guards.test.ts`: 24 test saat model berbuat salah.
+- `purchase-planner.test.ts`: 9 test algoritma. `budget.test.ts`: 34 test pembacaan budget.
+- `agent-guards.test.ts`: 33 test saat model berbuat salah. `usage.test.ts`: 2 test batas pemakaian.
 - `agent-flow.test.ts`: 18 test alur lengkap dengan database **nyata** dan webhook HTTP **nyata**. Hanya Gemini yang diganti `scriptedProvider` (AI palsu yang jawabannya sudah ditentukan), supaya hasil test selalu sama.
 
 Kalau juri bertanya "bagaimana kalian menguji AI yang jawabannya berubah-ubah?": *"Logika di sekitar AI (approval, idempotency, validasi) diuji otomatis dengan AI tiruan yang deterministik. Perilaku model aslinya diuji manual per skenario dan dicatat di LLM_EVAL."*

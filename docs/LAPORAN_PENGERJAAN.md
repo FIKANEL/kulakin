@@ -14,7 +14,7 @@ Kulakin adalah aplikasi web dengan agen AI yang menyusun belanja stok (kulakan) 
 | Indikator | Nilai |
 |---|---|
 | Fitur inti (alur restock + approval) | Selesai. Alur lengkap diuji dengan Gemini sungguhan pada versi 23 Des; versi terakhir baru diuji dengan model tiruan |
-| Test otomatis | 68 lulus |
+| Test otomatis | 96 lulus |
 | Skenario uji wajib 1–9 | Semua lulus otomatis; 7 dan 8 juga diuji manual dengan Gemini |
 | Waktu dari tujuan sampai nota siap | Umumnya 8–10 detik (5 kali uji, sekali di atas 15 detik) |
 | Deploy production | Belum (butuh akun Neon + Vercel) |

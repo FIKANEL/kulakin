@@ -60,7 +60,7 @@ sequenceDiagram
 5. Panggil model. Simpan jawabannya apa adanya, termasuk *thought signature* Gemini, supaya bisa dikirim balik di giliran berikutnya.
 6. Tidak ada tool call berarti selesai, dan teksnya jadi ringkasan akhir.
 7. Ada tool call: jalankan tool otomatis dulu, tool WRITE terakhir. Input divalidasi Zod. Input salah atau tool error dikembalikan ke model sebagai hasil supaya model bisa memperbaiki.
-8. Ada WRITE berarti periksa dulu di kode: kelipatan kemasan, stok supplier, minimum order, budget pemilik, barang yang sudah dipesan di tugas ini, dan apakah pemilik sudah menolak (satu penolakan menutup pengajuan jenis itu di tugas ini). Lolos: buat `action_request` dan set status `awaiting_approval`. Hanya satu permintaan boleh menunggu.
+8. Ada WRITE berarti periksa dulu di kode: kelipatan kemasan, stok supplier, minimum order, budget pemilik, barang yang sudah dipesan di tugas ini, dan penolakan sebelumnya (paling banyak satu nota perbaikan, dan hanya kalau pemilik menulis catatan). Lolos: buat `action_request` dan set status `awaiting_approval`. Hanya satu permintaan boleh menunggu.
 9. Layar selalu menampilkan catatan pesanan yang ditulis kode, termasuk "Tidak ada pesanan yang dikirim". Jawaban penutup model hanya ikut tampil kalau `reportIsSafe()` (`report.ts`) tidak menemukan yang bertentangan. Kalau pemilik menolak atau ada pesanan yang gagal, hanya catatan kode yang tampil.
 10. Batas langkah atau model mati setelah pemilik memutuskan tetap ditutup dengan catatan pesanan, bukan pesan error.
 
@@ -69,7 +69,7 @@ sequenceDiagram
 1. Validasi ulang argumen akhir (termasuk jumlah yang diedit pemilik) dengan Zod, lalu periksa kelipatan, minimum order, dan apakah harga berubah sejak nota ditampilkan. Kalau melanggar, permintaan tetap `pending` dan pemilik diberi tahu kurangnya berapa.
 2. **Klaim atomik**: `UPDATE action_requests SET status=... WHERE id=? AND status='pending'`. Kalau dua klik datang bersamaan, hanya satu yang berhasil.
 3. Catat keputusan di `agent_steps` (muncul di jejak agen) dan di `audit_log`.
-4. Kalau ditolak, hasil tool berisi `rejected: true` dan instruksi agar tidak mengajukan ulang. Tidak ada yang dieksekusi.
+4. Kalau ditolak, tidak ada yang dieksekusi. Dengan catatan, agen boleh mengajukan satu nota perbaikan yang isinya harus berbeda. Tanpa catatan, atau ditolak lagi, tugas ditutup.
 5. Kalau disetujui, tool dijalankan dengan versi akhir. Hasilnya (berhasil atau gagal per supplier) disimpan.
 6. Kalau tidak ada lagi approval yang menunggu, run kembali `running` dan browser melanjutkan `/advance`.
 
@@ -87,7 +87,7 @@ Fungsi `planPurchase()` murni (tanpa DB), jadi diuji langsung di `tests/purchase
 
 ## 6b. Dari mana budgetnya
 
-Budget dibaca dari kalimat pemilik oleh `ownerBudget()` di `src/lib/budget.ts`, bukan dari argumen model. Hanya dipakai kalau ada tepat satu angka uang yang jelas. Tidak ada angka, dua angka ("uang saya 5 juta, belanja 1 juta saja"), rentang, atau kalimat tentang omzet berarti tidak ada pesanan: agen diminta bertanya. Pemilik sendiri boleh melewati budget saat mengubah nota, dan layar memberi peringatan.
+Budget dibaca dari kalimat pemilik oleh `ownerBudget()` di `src/lib/budget.ts`, bukan dari argumen model. Hanya dipakai kalau ada tepat satu angka uang yang jelas. Tidak ada angka, dua angka ("uang saya 5 juta, belanja 1 juta saja"), rentang, atau kalimat tentang omzet berarti tidak ada pesanan: agen diminta bertanya. Angka di catatan penolakan hanya bisa menurunkan budget. Pemilik sendiri boleh melewati budget saat mengubah nota, dan layar memberi peringatan.
 
 ## 7. Skenario uji
 

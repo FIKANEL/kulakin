@@ -48,3 +48,4 @@ dev.log
 .session.tmp
 .tmp/
 SUBMIT_TechLeague2026/
+.vitest/
