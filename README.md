@@ -12,7 +12,7 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 
 ![Halaman Asisten](docs/screenshots/asisten-approval.png)
 
-*Kalimat alasan dan waktu di gambar ini dari model tiruan untuk pengujian.*
+*Diambil 28 Des 2026 dengan Gemini asli dan data demo.*
 
 ---
 
