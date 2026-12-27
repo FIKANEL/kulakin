@@ -14,6 +14,11 @@ export function baseUrlFrom(req: Request) {
   return new URL(req.url).origin;
 }
 
+// Ids from the address bar: whole positive numbers that fit a PostgreSQL integer, otherwise null.
+export function parseId(text: string): number | null {
+  return /^[1-9]\d{0,8}$/.test(text) ? Number(text) : null;
+}
+
 export function badRequest(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }

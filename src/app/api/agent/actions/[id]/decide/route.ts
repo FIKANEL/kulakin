@@ -1,7 +1,7 @@
 // POST: the owner's decision on a pending WRITE action (approve, approve with edits, reject).
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSession, badRequest, baseUrlFrom } from "@/lib/api";
+import { requireSession, badRequest, parseId, baseUrlFrom } from "@/lib/api";
 import { decideAction } from "@/lib/agent/approvals";
 
 export const maxDuration = 60;
@@ -19,9 +19,9 @@ const Body = z.discriminatedUnion("decision", [
 export async function POST(req: Request, ctx: RouteContext<"/api/agent/actions/[id]/decide">) {
   const { session, res } = await requireSession();
   if (!session) return res;
-  const id = Number((await ctx.params).id);
+  const id = parseId((await ctx.params).id);
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!Number.isInteger(id) || !parsed.success) return badRequest("Keputusan tidak valid.");
+  if (!id || !parsed.success) return badRequest("Jumlah tidak valid. Isi angka bulat, paling banyak 10.000 per barang.");
 
   const d = parsed.data;
   const result = await decideAction(
