@@ -66,7 +66,9 @@ Salin `.env.example` menjadi `.env.local`, lalu isi.
 | `GEMINI_FALLBACK_API_KEY` | Tidak | Key terpisah untuk model cadangan |
 | `AUTH_SECRET` | Ya | String acak ≥16 karakter, untuk menandatangani cookie sesi dan webhook |
 | `AGENT_MAX_STEPS` | Tidak | Batas giliran model per tugas, default 12 |
-| `AGENT_RUNS_PER_HOUR_TOTAL` | Tidak | Batas tugas agen per jam untuk semua pengunjung, default 200 (per alamat jaringan 30) |
+| `DEMO_LOGINS_PER_HOUR` | Tidak | Batas masuk per jam per alamat jaringan, default 20 |
+| `AGENT_RUNS_PER_HOUR` | Tidak | Batas tugas agen per jam per alamat jaringan, default 30 |
+| `AGENT_RUNS_PER_HOUR_TOTAL` | Tidak | Batas tugas agen per jam untuk semua pengunjung, default 200 |
 | `APP_URL` | Tidak | URL publik aplikasi. Default: origin request |
 | `TEST_DATABASE_URL` | Untuk test | Database terpisah khusus test. **Jangan** pakai database demo |
 

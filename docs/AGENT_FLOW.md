@@ -87,7 +87,7 @@ Fungsi `planPurchase()` murni (tanpa DB), jadi diuji langsung di `tests/purchase
 
 ## 6b. Dari mana budgetnya
 
-Budget dibaca dari kalimat pemilik oleh `ownerBudget()` di `src/lib/budget.ts`, bukan dari argumen model. Hanya dipakai kalau ada tepat satu angka uang yang jelas. Tidak ada angka, dua angka ("uang saya 5 juta, belanja 1 juta saja"), rentang, atau kalimat tentang omzet berarti tidak ada pesanan: agen diminta bertanya. Angka di catatan penolakan hanya bisa menurunkan budget. Pemilik sendiri boleh melewati budget saat mengubah nota, dan layar memberi peringatan.
+Budget dibaca dari kalimat pemilik oleh `ownerBudget()` di `src/lib/budget.ts`, bukan dari argumen model. Hanya dipakai kalau ada tepat satu angka uang yang jelas. Tidak ada angka, dua angka ("uang saya 5 juta, belanja 1 juta saja"), rentang, atau angka yang menempel ke omzet, utang, atau kas berarti tidak ada pesanan: agen diminta bertanya. Batas di catatan penolakan ("maksimal 1 juta") hanya bisa menurunkan budget. Pemilik sendiri boleh melewati budget saat mengubah nota, dan layar memberi peringatan.
 
 ## 7. Skenario uji
 

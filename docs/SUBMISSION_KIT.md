@@ -1,6 +1,6 @@
 # Bahan submit: proposal, poster, video
 
-Semua isi di sini diambil dari produk yang benar-benar sudah dibangun. File jadi ada di `docs/lomba/`. Bagian bertanda **[ISI]** harus dilengkapi tim.
+Semua isi di sini diambil dari produk yang benar-benar sudah dibangun. Proposal ada di `docs/lomba/`. Poster dan surat ada di folder `SUBMIT_TechLeague2026` milik tim. Bagian bertanda **[ISI]** harus dilengkapi tim.
 
 ---
 

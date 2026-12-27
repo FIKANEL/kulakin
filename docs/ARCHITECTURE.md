@@ -106,7 +106,7 @@ Satu run hanya boleh dimajukan oleh satu request pada satu waktu (kolom `locked_
 | Model lambat / error / kuota habis | Timeout 17 dtk, retry 1x, lalu model cadangan. Tiga percobaan muat dalam batas 60 dtk Vercel |
 | Agen berputar terus | Batas 12 langkah dan batas token per tugas |
 | Tool error | Error dikembalikan ke model sebagai hasil, bukan crash |
-| Kuota LLM dan database habis karena pengunjung publik | Per jam: 30 tugas dan 20 toko demo per alamat jaringan, 200 tugas untuk semua. Bisa diubah lewat env. Dihitung sekali per tugas, saat model pertama kali dipanggil, disimpan di `usage_log`, dan tidak hilang saat reset. Alamat IP disimpan sebagai hash |
+| Kuota LLM dan database habis karena pengunjung publik | Per jam: 30 tugas dan 20 toko demo per alamat jaringan, 200 tugas untuk semua. Bisa diubah lewat env. Dihitung sekali per tugas, saat model pertama kali dipanggil, disimpan di `usage_log`, dan tidak hilang saat reset. Reset data demo sendiri belum dibatasi. Alamat IP disimpan sebagai hash |
 | Webhook palsu atau diputar ulang | Tanda tangan HMAC-SHA256 mencakup isi dan Idempotency-Key |
 | Cookie dicuri | Berlaku 14 hari, `httpOnly`, `secure`. Keluar hanya menghapus cookie di browser itu |
 

@@ -103,7 +103,7 @@ Dua keputusan desain yang sering ditanya:
 
 ## 4. Tool dan kelas risiko (`src/lib/agent/tools.ts`)
 
-Setiap tool punya 4 hal:
+Setiap tool punya 5 hal (tool WRITE punya tambahan `check` dan `preview`):
 
 ```ts
 {
@@ -171,9 +171,9 @@ if (tool.risk === "WRITE") {
 
 Tidak ada jalur kode lain yang memanggil `tool.run()` untuk tool WRITE dari runner. Satu-satunya tempat tool WRITE dijalankan adalah `decideAction()` di `approvals.ts`, dan fungsi itu hanya dipanggil oleh endpoint yang ditekan manusia. Sebelum menyimpan permintaan, runner juga memanggil `tool.check()` (kelipatan kemasan, minimum order) dan `preview()` (total tidak boleh melebihi sisa budget pemilik, barang yang sudah dipesan di tugas ini tidak boleh diulang).
 
-**Budget pemilik** dibaca `ownerBudget()` dari kalimat pemilik, bukan dari angka yang dikirim Gemini. Alasannya: kalau Gemini keliru menulis 15.000.000, pagar yang memakai angka Gemini ikut naik. Bug ini ditemukan saat pemeriksaan 27 Des. Aturannya sengaja kaku: harus ada tepat satu angka uang. Pemeriksaan kedua menemukan "uang saya 5 juta, belanja cukup 1 juta saja" terbaca 5 juta, jadi sekarang kalimat dengan dua angka membuat agen bertanya.
+**Budget pemilik** dibaca `ownerBudget()` dari kalimat pemilik, bukan dari angka yang dikirim Gemini. Alasannya: kalau Gemini keliru menulis 15.000.000, pagar yang memakai angka Gemini ikut naik. Bug ini ditemukan saat pemeriksaan 27 Des. Aturannya sengaja kaku: harus ada tepat satu angka uang, dan kalau kalimatnya juga memuat kata seperti "omzet" atau "utang", angka itu harus menempel pada kata "budget", "modal", "maksimal", atau "belanja". Pemeriksaan kedua menemukan "uang saya 5 juta, belanja cukup 1 juta saja" terbaca 5 juta, jadi sekarang kalimat dengan dua angka membuat agen bertanya.
 
-**Penolakan dengan catatan.** Kalau pemilik menolak dan menulis "minyak goreng cukup 6", Gemini mendapat catatan itu dan boleh mengajukan **satu** nota baru. `handleCall()` menolak nota yang isinya sama, dan penolakan kedua menutup tugas. Angka uang di catatan hanya bisa menurunkan budget, tidak pernah menaikkan (`budgetOf()`). Ini bagian yang tidak bisa dikerjakan tanpa model: tidak ada kode yang membaca "minyak goreng cukup 6".
+**Penolakan dengan catatan.** Kalau pemilik menolak dan menulis "minyak goreng cukup 6", Gemini mendapat catatan itu dan boleh mengajukan **satu** nota baru. `handleCall()` menolak nota yang isinya sama, dan penolakan kedua menutup tugas. Catatan seperti "maksimal 1 juta" menurunkan budget, tidak pernah menaikkan (`limitInNote()`). Angka lain di catatan, misalnya harga barang, tidak dianggap budget. Ini bagian yang tidak bisa dikerjakan tanpa model: tidak ada kode yang membaca "minyak goreng cukup 6".
 
 **Laporan akhir** ditulis Gemini, tetapi hasil pesanan di atasnya ditulis kode dari tabel `purchase_orders`, termasuk kalau hasilnya nol. Kalimat Gemini hanya ikut tampil kalau lolos `reportIsSafe()` di `report.ts`: (1) kalau pemilik menolak atau ada pesanan gagal, kalimatnya tidak dipakai; (2) setiap "Rp ..." harus ada di hasil tool; (3) kalau tidak ada pesanan, tidak boleh ada klaim terkirim; (4) kalau terkirim, tidak boleh ada klaim sebaliknya. Batasnya: ini pencocokan kata, bukan pemahaman bahasa. Karena itu catatan dari database selalu tampil lebih dulu.
 
@@ -200,7 +200,7 @@ Fungsi `decideAction(requestId, userId, storeId, keputusan)`:
    ```
    Kalimat untuk juri: *"Perubahan status dari pending hanya bisa terjadi sekali karena `WHERE status = 'pending'` dieksekusi atomik oleh PostgreSQL. Kalau tombol Setujui diklik dua kali, klik kedua tidak menemukan baris pending dan ditolak. Jadi PO tidak bisa terkirim dua kali."*
 4. Catat keputusan ke `agent_steps` (muncul di trace) dan `audit_log`.
-5. Kalau **ditolak**: hasil tool berisi `rejected: true` plus instruksi agar tidak diajukan ulang. Tidak ada yang dijalankan.
+5. Kalau **ditolak**: hasil tool berisi `rejected: true`. Tidak ada yang dijalankan. Kalau pemilik menulis catatan, Gemini diminta menyusun satu nota perbaikan. Tanpa catatan, tugas ditutup.
 6. Kalau **disetujui**: jalankan `tool.run()` dengan `finalArgs`. Untuk PO, setiap supplier dikirimi webhook dengan `Idempotency-Key`.
 7. Kalau tidak ada approval lain yang pending, status run kembali `running` dan browser melanjutkan `/advance`.
 
@@ -300,8 +300,8 @@ npx vitest run tests/purchase-planner.test.ts   # hanya algoritma, tidak butuh d
 npx vitest run -t "reject"                # satu test berdasarkan nama
 ```
 
-- `purchase-planner.test.ts`: 9 test algoritma. `budget.test.ts`: 34 test pembacaan budget.
-- `agent-guards.test.ts`: 33 test saat model berbuat salah. `usage.test.ts`: 2 test batas pemakaian.
+- `purchase-planner.test.ts`: 10 test algoritma. `budget.test.ts`: 50 test pembacaan budget.
+- `agent-guards.test.ts`: 39 test saat model berbuat salah. `usage.test.ts`: 2 test batas pemakaian.
 - `agent-flow.test.ts`: 18 test alur lengkap dengan database **nyata** dan webhook HTTP **nyata**. Hanya Gemini yang diganti `scriptedProvider` (AI palsu yang jawabannya sudah ditentukan), supaya hasil test selalu sama.
 
 Kalau juri bertanya "bagaimana kalian menguji AI yang jawabannya berubah-ubah?": *"Logika di sekitar AI (approval, idempotency, validasi) diuji otomatis dengan AI tiruan yang deterministik. Perilaku model aslinya diuji manual per skenario dan dicatat di LLM_EVAL."*

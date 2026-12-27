@@ -1,7 +1,7 @@
 # Progress
 
 ## 2026-12-27: pemeriksaan oleh pemeriksa terpisah
-Lima pemeriksa yang tidak ikut menulis kode mencari alasan menolak karya ini. Temuan, bukti, dan statusnya ada di `docs/AUDIT.md`. Perbaikan utama: budget dibaca dari kalimat pemilik, laporan didahului catatan pesanan, lama kirim dihitung, batas pemakaian per jaringan, pemulihan kalau server mati, dan ukuran toko demo disesuaikan dengan warung kecil. Ronde 2 menambah: kalimat budget yang tidak jelas membuat agen bertanya, laporan model hanya tampil kalau cocok dengan catatan, dan penolakan bercatatan menghasilkan satu nota perbaikan.
+Tiga ronde pemeriksaan oleh agen Claude terpisah yang tidak ikut menulis kode dan bertugas mencari alasan menolak karya ini. Perbaikan utama: budget dibaca dari kalimat pemilik, laporan didahului catatan pesanan, lama kirim dihitung, batas pemakaian per jaringan, pemulihan kalau server mati, dan ukuran toko demo disesuaikan dengan warung kecil. Ronde 2 menambah: kalimat budget yang tidak jelas membuat agen bertanya, laporan model hanya tampil kalau cocok dengan catatan, dan penolakan bercatatan menghasilkan satu nota perbaikan.
 
 ## 2026-12-23: audit dan poles menyeluruh
 **Diperbaiki**
