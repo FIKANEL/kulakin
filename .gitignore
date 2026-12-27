@@ -49,3 +49,8 @@ dev.log
 .tmp/
 SUBMIT_TechLeague2026/
 .vitest/
+
+# Internal team notes, kept on our own computers
+docs/peran/
+docs/AUDIT.md
+docs/SIMULASI_JURI.md
