@@ -23,13 +23,15 @@ type UrgentItem = { id: number; name: string; qty: number; unit: string; days: n
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+class Offline extends Error {}
+
 // One place that talks to the API, so every failure becomes a sentence the owner understands.
 async function api<T>(url: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   } catch {
-    throw new Error("Koneksi terputus. Cek internet Anda, lalu coba lagi.");
+    throw new Offline("Koneksi terputus. Cek internet Anda, lalu coba lagi.");
   }
   const data = await res.json().catch(() => null);
   if (res.ok && data) return data as T;
@@ -189,7 +191,7 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
         <Card>
           <div className="flex items-start justify-between gap-3 px-4 pt-3">
             <p className="min-w-0 text-lg leading-snug font-bold wrap-anywhere">{state.run.goal}</p>
-            <RunStatusBadge status={state.run.status} failedOrders={state.orders.some((o) => o.status !== "sent")} />
+            <RunStatusBadge status={status === "awaiting_approval" && !pendingId ? "sending" : state.run.status} failedOrders={state.orders.some((o) => o.status !== "sent")} />
           </div>
           <Plan plan={state.run.plan} running={status === "running"} failed={status === "failed"} />
         </Card>
@@ -206,7 +208,7 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
 
         {status === "failed" && <ErrorCard message={state.run.errorMessage ?? "Agen berhenti."} note={state.orders.length ? undefined : "Tidak ada pesanan yang dikirim. Anda bisa memberi tugas baru."} />}
 
-        {[...state.approvals].sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") || b.id - a.id).map((a) => (a.status === "pending" ? <PendingApproval key={a.id} card={a} onDecided={decided} /> : <DecidedApproval key={a.id} card={a} />))}
+        {[...state.approvals].sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") || b.id - a.id).map((a) => (a.status === "pending" ? <PendingApproval key={a.id} card={a} runId={state.run.id} lastTry={state.approvals.some((x) => x.status === "rejected")} onDecided={decided} /> : <DecidedApproval key={a.id} card={a} />))}
 
         {netError && (
           <ErrorCard
@@ -242,7 +244,7 @@ function OrderFacts({ state }: { state: RunState }) {
     const messaged = approvals.some((a) => a.toolName === "send_notification" && a.status === "executed");
     return (
       <p className="border-b border-line px-4 py-3 last:border-b-0">
-        <b>Tidak ada pesanan yang dikirim.</b> {refused && "Anda menolaknya, jadi tidak ada uang yang keluar. Kalau mau, beri tugas baru dengan permintaan yang berbeda."}
+        <b>Tidak ada pesanan yang dikirim.</b> {refused && (state.run.errorMessage ? `Anda menolak notanya, tetapi nota perbaikan belum sempat disusun: ${state.run.errorMessage}` : approvals.length > 1 ? "Nota perbaikannya juga Anda tolak. Satu tugas hanya punya satu nota perbaikan, jadi beri tugas baru kalau masih mau diubah." : "Anda menolaknya, jadi tidak ada uang yang keluar. Kalau mau, beri tugas baru dengan permintaan yang berbeda.")}
         {messaged && "Pesan WhatsApp (simulasi) sudah tercatat di Riwayat."}
       </p>
     );
@@ -300,6 +302,7 @@ function ErrorCard({ message, note, action }: { message: string; note?: string; 
 const RUN_STATUS: Record<string, [Tone, string]> = {
   running: ["accent", "Sedang dikerjakan"],
   awaiting_approval: ["warn", "Menunggu Anda"],
+  sending: ["accent", "Sedang dikirim"],
   completed: ["ok", "Selesai"],
   failed: ["danger", "Berhenti"],
 };
@@ -335,13 +338,14 @@ function Plan({ plan, running, failed }: { plan: RunState["run"]["plan"]; runnin
   );
 }
 
-function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (message?: string) => Promise<void> }) {
+function PendingApproval({ card, runId, lastTry, onDecided }: { card: ApprovalCard; runId: number; lastTry: boolean; onDecided: (message?: string) => Promise<void> }) {
   const items = card.items ?? [];
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(items.map((i) => [itemKey(i), i.qty])));
   const [note, setNote] = useState("");
   const [rejecting, setRejecting] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unsure, setUnsure] = useState(false); // the answer to a decision got lost: it may have been carried out
   const box = useRef<HTMLElement>(null);
 
   // The decision is the one thing the owner must not miss, also on a phone or with a screen reader.
@@ -374,8 +378,21 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
       const r = await api<{ alreadyDecided?: boolean; error?: string }>(`/api/agent/actions/${card.id}/decide`, body);
       await onDecided(r.alreadyDecided ? r.error : undefined);
     } catch (e) {
+      setUnsure(e instanceof Offline);
       setError(e instanceof Error ? e.message : String(e));
       setSending(false);
+    }
+  }
+
+  // Asks the server what happened to the lost decision before the owner may decide again.
+  async function checkAgain() {
+    try {
+      const now = await api<RunState>(`/api/agent/runs/${runId}`);
+      if (now.approvals.find((a) => a.id === card.id)?.status !== "pending") return void (await onDecided());
+      setUnsure(false);
+      setError("Pilihan Anda tadi belum sampai. Belum ada yang dikirim, silakan ulangi.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -415,7 +432,11 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
           </p>
         )}
 
-        {rejecting ? (
+        {unsure ? (
+          <button onClick={() => void checkAgain()} className={`${primaryButton} mt-3`}>
+            Cek hasilnya
+          </button>
+        ) : rejecting ? (
           <form
             className="mt-3"
             onSubmit={(e) => {
@@ -424,12 +445,12 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
             }}
           >
             <label htmlFor={`note-${card.id}`} className="text-[15px]">
-              Apa yang perlu diubah? Agen menyusun satu nota baru. Kosongkan kalau batal saja.
+              {lastTry ? "Alasan menolak, boleh dikosongkan. Tugas ini akan ditutup." : "Apa yang perlu diubah? Agen menyusun satu nota baru. Kosongkan kalau batal saja."}
             </label>
             <input id={`note-${card.id}`} autoFocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className="mt-1 h-11 w-full rounded border border-nota-line bg-surface px-3" />
             <div className="mt-3 flex flex-wrap gap-2">
               <button disabled={sending} className="min-h-11 rounded bg-danger px-4 font-bold text-white disabled:opacity-60">
-                {sending ? "Menolak..." : note.trim() ? "Tolak dan minta perbaikan" : "Tolak pesanan"}
+                {sending ? "Menolak..." : note.trim() && !lastTry ? "Tolak dan minta perbaikan" : "Tolak pesanan"}
               </button>
               <button type="button" onClick={() => setRejecting(false)} disabled={sending} className={secondaryButton}>
                 Kembali
@@ -447,7 +468,7 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
             </button>
           </div>
         )}
-        <p className="mt-2 text-sm text-ink-muted">Belum ada yang dikirim. Jumlah boleh diubah dulu.</p>
+        <p className="mt-2 text-sm text-ink-muted">{unsure ? "Pilihan Anda mungkin sudah sampai. Cek dulu sebelum memutuskan lagi." : "Belum ada yang dikirim. Jumlah boleh diubah dulu."}</p>
       </div>
     </section>
   );
