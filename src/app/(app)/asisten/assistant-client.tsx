@@ -17,7 +17,7 @@ const EXAMPLES = [
   "Barang apa yang lambat laku dan sebaiknya tidak dibeli dulu?",
 ];
 
-type RecentRun = { id: number; goal: string; status: string; createdAt: string };
+type RecentRun = { id: number; goal: string; status: string; createdAt: string; failedOrders: boolean };
 type UrgentItem = { id: number; name: string; qty: number; unit: string; days: number };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -44,6 +44,7 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
   const [busy, setBusy] = useState(false);
   const [netError, setNetError] = useState<string | null>(null);
   const following = useRef(false);
+  const decidedHere = useRef(false);
 
   const status = state?.run.status;
   const runId = initial?.run.id;
@@ -94,11 +95,21 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
     }
   }
 
-  async function decided() {
+  async function decided(message?: string) {
+    decidedHere.current = true;
     await follow();
-    document.getElementById("laporan")?.focus({ preventScroll: true }); // keyboard users land on the result
+    if (message) setNetError(message);
     router.refresh();
   }
+
+  // After a decision the result must be on screen, also on a phone where the order form is long.
+  const ended = status === "completed" || status === "failed";
+  useEffect(() => {
+    if (!ended || !decidedHere.current) return;
+    const report = document.getElementById("laporan");
+    report?.scrollIntoView({ block: "start" });
+    report?.focus({ preventScroll: true });
+  }, [ended]);
 
   const goalForm = (
     <Card className="p-4">
@@ -168,22 +179,18 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
         <Card>
           <div className="flex items-start justify-between gap-3 px-4 pt-3">
             <p className="min-w-0 text-lg leading-snug font-bold wrap-anywhere">{state.run.goal}</p>
-            <RunStatusBadge status={state.run.status} failedOrders={state.orders.some((o) => o.status === "failed")} />
+            <RunStatusBadge status={state.run.status} failedOrders={state.orders.some((o) => o.status !== "sent")} />
           </div>
           <Plan plan={state.run.plan} running={status === "running"} failed={status === "failed"} />
         </Card>
 
         {status === "completed" && (
           <Card>
-            <div id="laporan" tabIndex={-1} className="focus:outline-none">
+            <div id="laporan" tabIndex={-1} className="scroll-mt-36 focus:outline-none md:scroll-mt-6">
               <CardHeader title="Laporan agen" />
             </div>
-            <OrderFacts orders={state.orders} asked={state.approvals.length > 0} />
-            {state.run.finalMessage ? (
-              <Report text={state.run.finalMessage} />
-            ) : (
-              <p className="px-4 py-3 text-[15px] text-ink-muted">Penjelasan agen tidak tersedia. Catatan pesanan di atas diambil langsung dari data toko.</p>
-            )}
+            <OrderFacts state={state} />
+            {state.run.finalMessage && <Report text={state.run.finalMessage} />}
           </Card>
         )}
 
@@ -216,10 +223,23 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
 }
 
 // Written by code from the order records, never by the model.
-function OrderFacts({ orders, asked }: { orders: RunState["orders"]; asked: boolean }) {
-  if (orders.length === 0) return asked ? <p className="border-b border-line px-4 py-3 font-bold">Tidak ada pesanan yang dikirim.</p> : null;
+const ORDER_STATUS = { sent: ["ok", "Terkirim"], failed: ["danger", "Gagal"], unknown: ["warn", "Belum pasti"], sending: ["warn", "Diproses"] } as const;
+
+function OrderFacts({ state }: { state: RunState }) {
+  const { orders, approvals } = state;
+  if (orders.length === 0) {
+    const refused = approvals.some((a) => a.status === "rejected");
+    const messaged = approvals.some((a) => a.toolName === "send_notification" && a.status === "executed");
+    return (
+      <p className="border-b border-line px-4 py-3 last:border-b-0">
+        <b>Tidak ada pesanan yang dikirim.</b> {refused && "Anda menolaknya, jadi tidak ada uang yang keluar. Kalau mau, beri tugas baru dengan permintaan yang berbeda."}
+        {messaged && "Pesan WhatsApp (simulasi) sudah tercatat di Riwayat."}
+      </p>
+    );
+  }
   return (
-    <ul className="divide-y divide-line border-b border-line">
+    <>
+    <ul className="divide-y divide-line border-b border-line last:border-b-0">
       {orders.map((o) => (
         <li key={o.poNumber} className="flex items-baseline justify-between gap-3 px-4 py-2">
           <span>
@@ -227,11 +247,15 @@ function OrderFacts({ orders, asked }: { orders: RunState["orders"]; asked: bool
             {o.error && <span className="block text-sm text-danger">{o.error}</span>}
           </span>
           <span className="shrink-0 text-right tabular-nums">
-            {rupiah(o.total)} <Badge tone={o.status === "sent" ? "ok" : o.status === "failed" ? "danger" : "warn"}>{o.status === "sent" ? "Terkirim" : o.status === "failed" ? "Gagal" : "Diproses"}</Badge>
+            {rupiah(o.total)} <Badge tone={ORDER_STATUS[o.status][0]}>{ORDER_STATUS[o.status][1]}</Badge>
           </span>
         </li>
       ))}
     </ul>
+      {orders.some((o) => o.status !== "sent") && (
+        <p className="px-4 py-3 text-[15px]">Pengeluaran hanya dicatat untuk pesanan yang terkirim. Untuk mencoba lagi yang gagal, beri tugas baru.</p>
+      )}
+    </>
   );
 }
 
@@ -271,7 +295,7 @@ const RUN_STATUS: Record<string, [Tone, string]> = {
 };
 
 function RunStatusBadge({ status, failedOrders }: { status: string; failedOrders?: boolean }) {
-  if (status === "completed" && failedOrders) return <Badge tone="danger">Selesai, ada yang gagal</Badge>;
+  if (status === "completed" && failedOrders) return <Badge tone="danger">Ada pesanan gagal</Badge>;
   const [tone, label] = RUN_STATUS[status] ?? ["neutral", status];
   return <Badge tone={tone}>{label}</Badge>;
 }
@@ -301,7 +325,7 @@ function Plan({ plan, running, failed }: { plan: RunState["run"]["plan"]; runnin
   );
 }
 
-function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: () => Promise<void> }) {
+function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (message?: string) => Promise<void> }) {
   const items = card.items ?? [];
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(items.map((i) => [itemKey(i), i.qty])));
   const [note, setNote] = useState("");
@@ -315,8 +339,14 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
     box.current?.scrollIntoView({ block: "nearest" });
     box.current?.focus({ preventScroll: true });
   }, []);
+  // "Kembali" takes the reject form away: put the focus back on the order instead of nowhere.
+  const wasRejecting = useRef(false);
+  useEffect(() => {
+    if (wasRejecting.current && !rejecting) box.current?.focus({ preventScroll: true });
+    wasRejecting.current = rejecting;
+  }, [rejecting]);
 
-  const total = items.reduce((sum, i) => sum + (qty[itemKey(i)] ?? 0) * i.unitCost, 0);
+  const total = items.reduce((sum, i) => sum + Math.max(0, qty[itemKey(i)] ?? 0) * i.unitCost, 0);
   const edited = items.some((i) => qty[itemKey(i)] !== i.qty);
   const problem = items.length ? notaProblem(items, qty) : null;
   const left = (card.budget ?? 0) - (card.alreadySpent ?? 0);
@@ -331,8 +361,8 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
         decision === "approve"
           ? { decision, shown_total: items.length ? total : undefined, items: items.length ? items.map((i) => ({ product_id: i.productId, supplier_id: i.supplierId, qty: qty[itemKey(i)] ?? 0 })) : undefined }
           : { decision, note: note.trim() || undefined };
-      await api(`/api/agent/actions/${card.id}/decide`, body);
-      await onDecided();
+      const r = await api<{ alreadyDecided?: boolean; error?: string }>(`/api/agent/actions/${card.id}/decide`, body);
+      await onDecided(r.alreadyDecided ? r.error : undefined);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSending(false);
@@ -376,20 +406,26 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
         )}
 
         {rejecting ? (
-          <div className="mt-3">
+          <form
+            className="mt-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void decide("reject");
+            }}
+          >
             <label htmlFor={`note-${card.id}`} className="text-[15px]">
               Alasan menolak, boleh dikosongkan
             </label>
             <input id={`note-${card.id}`} autoFocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className="mt-1 h-11 w-full rounded border border-nota-line bg-surface px-3" />
             <div className="mt-3 flex flex-wrap gap-2">
-              <button onClick={() => void decide("reject")} disabled={sending} className="min-h-11 rounded bg-danger px-4 font-bold text-white disabled:opacity-60">
+              <button disabled={sending} className="min-h-11 rounded bg-danger px-4 font-bold text-white disabled:opacity-60">
                 {sending ? "Menolak..." : "Tolak pesanan"}
               </button>
-              <button onClick={() => setRejecting(false)} disabled={sending} className={secondaryButton}>
+              <button type="button" onClick={() => setRejecting(false)} disabled={sending} className={secondaryButton}>
                 Kembali
               </button>
             </div>
-          </div>
+          </form>
         ) : (
           <div className="mt-3 flex flex-wrap gap-2">
             <button onClick={() => void decide("approve")} disabled={sending || !!problem} className={`${primaryButton} flex-1 sm:flex-none`}>
@@ -437,7 +473,7 @@ function RecentRuns({ runs }: { runs: RecentRun[] }) {
                 <span className="block truncate">{r.goal}</span>
                 <span className="text-sm text-ink-muted">{formatWib(r.createdAt)}</span>
               </span>
-              <RunStatusBadge status={r.status} />
+              <RunStatusBadge status={r.status} failedOrders={r.failedOrders} />
             </Link>
           </li>
         ))}

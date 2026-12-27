@@ -112,7 +112,7 @@ export default async function SummaryPage() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold">{po.supplierName}</span>
                       <Badge tone={po.status === "sent" ? "ok" : po.status === "failed" ? "danger" : "warn"}>
-                        {po.status === "sent" ? "Terkirim" : po.status === "failed" ? "Gagal" : "Diproses"}
+                        {po.status === "sent" ? "Terkirim" : po.status === "failed" ? "Gagal" : po.status === "unknown" ? "Belum pasti" : "Diproses"}
                       </Badge>
                     </div>
                     <p className="tabular-nums">{rupiah(po.total)}</p>

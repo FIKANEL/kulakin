@@ -42,6 +42,11 @@ export default async function AssistantPage({ searchParams }: PageProps<"/asiste
   return (
     <>
       <PageHeader title="Asisten kulakan" description="Tidak ada pesanan atau pesan yang terkirim sebelum Anda setujui." />
+      {run !== undefined && !initial && (
+        <p role="alert" className="mb-6 rounded border border-line-strong bg-surface px-4 py-3 text-[15px]">
+          Tugas itu tidak ditemukan. Mungkin data demo sudah direset. Anda bisa memberi tugas baru di bawah.
+        </p>
+      )}
       <AssistantClient
         key={initial?.run.id ?? "new"}
         initial={initial}
