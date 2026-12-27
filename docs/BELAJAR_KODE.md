@@ -59,7 +59,10 @@ src/
     agent/runner.ts             → loop agen
     agent/approvals.ts          → approval gate
     agent/prompt.ts             → instruksi untuk Gemini
+    agent/report.ts             → catatan pesanan dari database, pembanding laporan model
     agent/state.ts              → merapikan data untuk UI
+    budget.ts                   → membaca budget dari kalimat pemilik
+    usage.ts, secret.ts         → batas pemakaian, tanda tangan cookie dan webhook
     llm/gemini.ts, llm/index.ts → koneksi ke Gemini + retry/fallback
     purchase-planner.ts         → penghitung pesanan
     store-data.ts               → query stok/penjualan/supplier
@@ -87,14 +90,14 @@ Ada 3 kelompok tabel:
 **c. Agen** — paling penting untuk ditanya juri:
 - `agent_runs`: satu baris = satu tugas. Kolom `status` bernilai `running`, `awaiting_approval`, `completed`, atau `failed`. Kolom `plan` berisi checklist rencana.
 - `agent_steps`: **semua kejadian dalam satu tugas, berurutan** (`seq`). Jenisnya (`kind`): `user_message`, `llm_message`, `tool_call`, `tool_result`, `approval_decision`, `error`.
-- `action_requests`: permintaan izin untuk aksi berisiko. Status `pending` → `approved`/`rejected` → `executed`/`failed`.
-- `audit_log`: catatan permanen siapa melakukan apa.
+- `action_requests`: permintaan izin untuk aksi berisiko. Status `pending` → `approved`/`rejected` → `executed`/`partial` (sebagian supplier gagal)/`failed`.
+- `audit_log`: catatan siapa melakukan apa. Terhapus hanya kalau toko demonya direset atau dibersihkan.
 
 Dua keputusan desain yang sering ditanya:
 1. **Uang disimpan sebagai integer Rupiah** (`integer`, bukan `decimal`/`float`). Rupiah tidak punya sen, dan float bisa menghasilkan error pembulatan seperti `0.1 + 0.2 = 0.30000000000000004`.
-2. **`agent_steps` adalah sumber kebenaran.** Percakapan dengan Gemini dan tampilan Jejak agen sama-sama dibangun ulang dari tabel ini. Karena itu agen bisa berhenti di approval, servernya mati, lalu dilanjutkan besok tanpa kehilangan apa pun.
+2. **`agent_steps` adalah sumber kebenaran.** Percakapan dengan Gemini dan tampilan Jejak agen sama-sama dibangun ulang dari tabel ini. Karena itu nota yang menunggu persetujuan tetap ada walau server mati. Kalau server mati tepat saat mengirim, `closeInterrupted()` menutup pesanan itu sebagai gagal setelah 60 detik.
 
-> Latihan 2: buka `drizzle/0000_init.sql` dan cari `CREATE TABLE "action_requests"`. Temukan index unik `action_requests_idem_uq`, lalu jelaskan dengan kata-kata sendiri gunanya apa (jawabannya ada di bagian 6).
+> Latihan 2: buka `drizzle/0000_init.sql` dan cari `CREATE TABLE "action_requests"`. Temukan index unik `action_requests_idem_uq`, lalu jelaskan dengan kata-kata sendiri gunanya apa. (Jawaban: satu panggilan tool hanya bisa menghasilkan satu permintaan izin, walau langkahnya diproses dua kali.)
 
 ---
 
@@ -149,7 +152,7 @@ Urutan di dalam `advanceRun`:
 5. stepsToMessages(steps)            → bangun ulang percakapan dari agent_steps
 6. provider.generate(...)            → panggil Gemini
 7. Simpan jawaban Gemini apa adanya (llm_message), termasuk "thought signature"
-8. Tidak ada tool call?              → selesai, teksnya jadi ringkasan akhir
+8. Tidak ada tool call?              → cocokkan teksnya dengan catatan pesanan, lalu selesai
 9. Ada tool call → handleCall() untuk masing-masing (WRITE paling akhir)
 ```
 
@@ -158,15 +161,21 @@ Urutan di dalam `advanceRun`:
 ```ts
 if (tool.risk === "WRITE") {
   // APPROVAL GATE: never execute. Store the request and stop the run.
-  const preview = await tool.preview!(ctx, parsed.data);
+  const problem = await tool.check?.(ctx, parsed.data);   // kemasan, stok, minimum order
+  if (problem) throw new Error(problem);                  // kembali ke model sebagai hasil
+  const preview = await tool.preview!(ctx, parsed.data);  // budget pemilik, pesanan berulang
   await db.insert(s.actionRequests).values({ ..., status: "pending" });
   return "gated";
 }
 ```
 
-Tidak ada jalur kode lain yang memanggil `tool.run()` untuk tool WRITE dari runner. Satu-satunya tempat tool WRITE dijalankan adalah `decideAction()` di `approvals.ts`, dan fungsi itu hanya dipanggil oleh endpoint yang ditekan manusia. Sebelum menyimpan permintaan, runner juga memanggil `tool.check()` (kelipatan kemasan, minimum order) dan `preview()` (total tidak boleh melebihi budget).
+Tidak ada jalur kode lain yang memanggil `tool.run()` untuk tool WRITE dari runner. Satu-satunya tempat tool WRITE dijalankan adalah `decideAction()` di `approvals.ts`, dan fungsi itu hanya dipanggil oleh endpoint yang ditekan manusia. Sebelum menyimpan permintaan, runner juga memanggil `tool.check()` (kelipatan kemasan, minimum order) dan `preview()` (total tidak boleh melebihi sisa budget pemilik, barang yang sudah dipesan di tugas ini tidak boleh diulang).
 
-**Thought signature** (pasti ditanya kalau juri paham Gemini): model Gemini 3 mengirim teks terenkripsi berisi "jejak berpikir" di setiap jawaban yang memanggil fungsi. Teks itu **wajib** dikirim balik persis apa adanya di giliran berikutnya. Kalau tidak, Gemini menolak dengan error 400. Karena itu jawaban Gemini disimpan mentah (`raw`) di `agent_steps` dan diputar ulang di `gemini.ts`.
+**Budget pemilik** dibaca `ownerBudget()` dari kalimat pemilik, bukan dari angka yang dikirim Gemini. Alasannya: kalau Gemini keliru menulis 15.000.000, pagar yang memakai angka Gemini ikut naik. Bug ini ditemukan saat pemeriksaan 27 Des.
+
+**Laporan akhir** ditulis Gemini, tetapi hasil pesanan di atasnya ditulis kode dari tabel `purchase_orders`. Kalau kalimat Gemini bertentangan ("sudah terkirim" padahal ditolak), `contradicts()` di `report.ts` menyembunyikannya. Batasnya: ini pencocokan kata, bukan pemahaman bahasa. Karena itu catatan pesanan selalu ditampilkan lebih dulu.
+
+**Thought signature** (pasti ditanya kalau juri paham Gemini): model Gemini 3 mengirim teks terenkripsi berisi "jejak berpikir" di setiap jawaban yang memanggil fungsi. Teks itu **wajib** dikirim balik persis apa adanya di giliran berikutnya. Kalau tidak, Gemini menolak dengan error 40Karena itu jawaban Gemini disimpan mentah (`raw`) di `agent_steps` dan diputar ulang di `gemini.ts`.
 
 > Latihan 4: di tabel `agent_steps` (pakai Drizzle Studio: `npx drizzle-kit studio`), lihat satu run lengkap. Cocokkan setiap baris dengan baris di Jejak agen di UI.
 
@@ -177,7 +186,7 @@ Tidak ada jalur kode lain yang memanggil `tool.run()` untuk tool WRITE dari runn
 Fungsi `decideAction(requestId, userId, storeId, keputusan)`:
 
 1. Ambil `action_request` beserta run-nya, lalu pastikan milik toko yang sama.
-2. Kalau pemilik mengubah jumlah, susun `finalArgs` baru dan **validasi ulang dengan Zod**, lalu periksa kelipatan dan minimum order. Kalau melanggar, permintaan tetap `pending` supaya bisa diperbaiki.
+2. Kalau pemilik mengubah jumlah, susun `finalArgs` baru dan **validasi ulang dengan Zod**, lalu periksa kelipatan, minimum order, dan harga yang berubah sejak nota tampil. Barang di luar nota ditolak. Kalau melanggar, permintaan tetap `pending` supaya bisa diperbaiki.
 3. **Klaim atomik:**
    ```ts
    const [claimed] = await db.update(s.actionRequests)
@@ -195,7 +204,7 @@ Fungsi `decideAction(requestId, userId, storeId, keputusan)`:
 
 Lapisan pengaman PO dobel ada dua:
 - **Lapis 1:** klaim atomik di atas.
-- **Lapis 2:** mock supplier menyimpan `idempotency_key` dengan index unik. Request kedua dengan key yang sama mendapat `supplier_ref` yang sama, bukan pesanan baru.
+- **Lapis 2:** mock supplier menyimpan `idempotency_key` dengan index unik. Request kedua dengan key yang sama mendapat `supplier_ref` yang sama, bukan pesanan baru. Kuncinya dibuat dari nomor tugas + supplier + isi pesanan, jadi pesanan yang jawabannya hilang di jaringan aman dikirim ulang.
 
 > Latihan 5: jalankan `npx vitest run -t "double click"`. Baca test-nya di `tests/agent-flow.test.ts`, yang menjalankan dua `decideAction` bersamaan dengan `Promise.all`. Lalu hapus sementara `eq(s.actionRequests.status, "pending")` dari klaim, jalankan test lagi, dan lihat test-nya gagal. Kembalikan setelahnya.
 
@@ -209,13 +218,15 @@ Langkahnya (sama dengan komentar di awal file):
 
 1. **Kebutuhan.** Target stok = `max(stok minimum, rata-rata laku per hari × 14)`, dikurangi stok dan barang yang sudah dipesan. Urutannya dari yang paling cepat habis.
 2. **Keranjang per kombinasi supplier.** Dari 4 supplier ada 15 kombinasi. Di setiap kombinasi, tiap barang dibeli dari supplier termurah di kombinasi itu, dalam kelipatan kemasan. Budget dibagi bertahap: semua barang dapat stok 3 hari dulu, lalu 7 hari, lalu 14 hari.
-3. **Pilihan.** Kombinasi yang membuat salah satu supplier di bawah minimum order dibuang. Dari sisanya dipilih yang paling sedikit menyisakan *penjualan hilang 7 hari* (kekurangan stok × harga jual).
+3. **Pilihan.** Kombinasi yang membuat salah satu supplier di bawah minimum order dibuang. Dari sisanya dipilih yang paling sedikit menyisakan *penjualan hilang 7 hari* (kekurangan stok × harga jual). Barang baru menolong sejak hari ia sampai, jadi lama kirim ikut dihitung. Kalau hasilnya sama, dipilih yang menutup kebutuhan paling banyak dengan uang yang sama, artinya yang harganya lebih baik.
 
 Barang yang tidak kebagian masuk daftar `deferred` beserta alasannya.
 
 Kenapa bertahap 3, 7, lalu 14 hari? Versi pertama langsung mengisi 14 hari dan menghabiskan ±90% budget untuk minyak goreng saja, padahal stok beras tinggal 1 hari.
 
 Kenapa semua kombinasi supplier dicoba? Versi kedua memilih supplier termurah per barang. Hasilnya ada pesanan Rp 9.300 ke supplier yang minimum ordernya Rp 250.000, yang di dunia nyata pasti ditolak. Dengan 4 supplier hanya ada 2⁴ − 1 = 15 kombinasi, jadi mencoba semuanya masih instan dan hasilnya pasti yang terbaik di antara 15 keranjang itu.
+
+Kenapa lama kirim dihitung? Barang yang habis besok tidak tertolong oleh supplier yang kirim 2 hari. Versi sebelumnya menganggap barang tiba seketika.
 
 Batasnya, supaya jujur kalau ditanya: di dalam satu kombinasi, pembagian budgetnya *greedy* (urut dari yang paling cepat habis), bukan optimasi matematis penuh. Perkiraan penjualan hilang memakai rata-rata 4 minggu, belum memperhitungkan hari raya.
 
@@ -232,19 +243,21 @@ Contoh hitungan manual (cocokkan dengan test):
 
 Komponen utama `AssistantClient`:
 - State `state` berisi run, trace, dan daftar approval dari server.
-- `start(goal)` → `POST /api/agent/runs` → mendapat `runId` → panggil `drive(runId)`.
-- `drive(runId)` adalah loop: `POST /advance`, perbarui state, ulangi selama status `running`. Kalau tidak ada langkah baru, tunggu 2,5 detik sebelum mencoba lagi. Ref `driving` mencegah dua loop berjalan bersamaan.
+- `start(goal)` → `POST /api/agent/runs` → pindah ke `/asisten?run=ID`. Nomor tugas selalu ada di alamat, jadi tombol Back, refresh, dan tab kedua menampilkan hal yang sama.
+- `follow()` adalah loop: ambil keadaan terbaru, lalu `POST /advance` selama status `running`. Kalau tidak ada langkah baru, tunggu 1,5 detik. Ref `following` mencegah dua loop berjalan bersamaan.
+- `api()` satu-satunya fungsi yang memanggil server. Semua kegagalan diubah jadi kalimat yang dimengerti pemilik toko.
+- `OrderFacts`: hasil pesanan dari database, tampil di atas laporan Gemini.
 - `PendingApproval`: nota pesanan (`NotaTable` di `src/components/nota.tsx`) dengan input jumlah (`step` = kelipatan kemasan). Total dan peringatan minimum order dihitung di browser untuk tampilan saja. Server tetap memeriksa dan menghitung ulang sendiri.
-- `DecidedApproval`: nota yang sama dengan stempel "Terkirim", "Ditolak", atau "Gagal kirim".
+- `DecidedApproval`: nota yang sama dengan stempel "Terkirim", "Terkirim sebagian", "Ditolak", atau "Gagal kirim".
 - Tombol Setujui dikunci (`sending`) setelah klik pertama. Ini pengaman pertama, dan server tetap pengaman yang sebenarnya.
 - `TracePanel` (`trace.tsx`): setiap tool memakai `<details>` HTML biasa (klik untuk buka input/output). Tidak perlu library.
-- Kalau halaman di-refresh saat run masih `running`, `useEffect` melanjutkan loop. Kartu approval tidak pernah hilang karena datanya ada di database.
+- Kalau halaman di-refresh saat tugas masih berjalan, `useEffect` memanggil `follow()` lagi. Kartu approval tidak pernah hilang karena datanya ada di database.
 
 Prinsip UI (dinilai di UI/UX 10%):
 - Tanpa emoji dan tanpa gradient. Konsepnya *nota kontan*: halaman abu kertas, biru tinta sebagai satu-satunya aksen, dan merah muda hanya untuk pesanan yang butuh persetujuan. Warna didefinisikan di `src/app/globals.css`, hurufnya Work Sans.
 - Ikon dari satu library (Lucide).
 - Bahasa sederhana: "Nota pesanan, menunggu persetujuan Anda", bukan "Pending action request".
-- Responsif sampai lebar HP 375 px. Aturan `.grid > * { min-width: 0 }` di `globals.css` mencegah halaman melebar ke samping.
+- Responsif sampai lebar HP 360 px. Aturan `.grid > * { min-width: 0 }` di `globals.css` mencegah halaman melebar ke samping.
 
 > Latihan 7: ubah teks tombol "Setujui dan kirim" menjadi "Oke, kirim", lalu lihat perubahannya di browser (hot reload). Kembalikan setelahnya.
 
@@ -257,10 +270,13 @@ Prinsip UI (dinilai di UI/UX 10%):
 | "Bagaimana kalau AI-nya salah dan langsung kirim PO?" | Tidak bisa. Tool WRITE tidak pernah dijalankan oleh runner, hanya oleh endpoint keputusan manusia. Ini dijamin struktur kode, bukan sekadar instruksi di prompt. |
 | "Bagaimana dengan prompt injection?" | Data dari luar (catatan supplier, nama produk) diberi label sebagai data. Catatan yang mencurigakan ditandai `suspiciousNote`. Kalaupun model tertipu, aksi WRITE tetap tertahan di approval. Diuji otomatis di test skenario 8 dan manual dengan Gemini (`docs/LLM_EVAL.md`). |
 | "Kalau AI salah hitung harga?" | Harga dan total selalu dihitung ulang dari database saat preview dan saat eksekusi. Angka dari AI tidak dipakai untuk uang. |
-| "Kalau Gemini down saat demo?" | Timeout 17 detik, retry 1x, lalu pindah ke model cadangan (`gemini-3.1-flash-lite`). Error ditampilkan dengan jelas, dan tidak ada aksi yang jalan tanpa izin. |
-| "Kalau AI berputar terus?" | Batas 12 giliran dan 250 ribu token per tugas, plus batas 30 tugas per jam per pengunjung dan 200 untuk semua. |
-| "Webhook supplier bisa dipalsukan?" | Ditandatangani HMAC-SHA256. Request tanpa tanda tangan yang benar ditolak 401 (ada test-nya). |
-| "Login-nya aman?" | Cookie ditandatangani HMAC, `httpOnly`, dan `sameSite=lax`. Untuk lomba, setiap pengunjung mendapat toko demo sendiri tanpa password. Produksi nyata perlu login sungguhan (ada di roadmap). |
+| "Kalau Gemini down saat demo?" | Timeout 17 detik, retry 1x, lalu pindah ke model cadangan (`gemini-3.1-flash-lite`). Berlaku juga untuk koneksi putus. Kalau gagalnya setelah pesanan terkirim, hasil pesanan tetap tampil karena ditulis dari database. |
+| "Kalau AI menaikkan budget sendiri?" | Tidak bisa. Budget dibaca dari kalimat pemilik oleh kode, dan dihitung untuk seluruh tugas, bukan per pengajuan. |
+| "Kalau AI bohong di laporannya?" | Hasil pesanan ditulis kode dari database. Kalimat AI yang bertentangan disembunyikan. |
+| "Kenapa ini bukan form dengan tombol Hitung?" | Hitungannya memang algoritma, dan itu disengaja. Bagian AI: memahami permintaan bebas ("rokok jangan dulu"), memilih data yang perlu dibaca, dan menjelaskan. Jujur saja: untuk permintaan yang selalu sama, form cukup. |
+| "Kalau AI berputar terus?" | Batas 12 giliran dan 250 ribu token per tugas, plus batas 30 tugas per jam per alamat jaringan dan 200 untuk semua. |
+| "Webhook supplier bisa dipalsukan?" | Ditandatangani HMAC-SHA256, termasuk Idempotency-Key-nya. Webhook palsu atau salinan yang diputar ulang dengan key lain ditolak 401 (ada test-nya). |
+| "Login-nya aman?" | Cookie ditandatangani HMAC, berlaku 14 hari, `httpOnly`, dan `sameSite=lax`. Untuk lomba, setiap pengunjung mendapat toko demo sendiri tanpa password. Produksi nyata perlu login sungguhan (ada di roadmap). |
 
 ---
 
@@ -268,7 +284,7 @@ Prinsip UI (dinilai di UI/UX 10%):
 
 - **Next.js** — frontend dan API dalam satu aplikasi dan satu deploy, jadi bagian yang bisa rusak saat live demo lebih sedikit.
 - **Loop agen buatan sendiri, bukan LangChain** — setiap baris bisa dijelaskan. Approval gate disimpan di database kita sendiri, tidak bergantung pada fitur eksperimental library.
-- **Gemini Flash-Lite** — diukur sendiri: Flash 26–53 detik per giliran di free tier, Flash-Lite 1,4–2,6 detik. Nota biasanya siap dalam 8–10 detik. Bukti di `docs/LLM_EVAL.md`.
+- **Gemini Flash-Lite** — diukur sendiri: Flash 26–53 detik per giliran di free tier, Flash-Lite 1,4–2,6 detik. Pada 5 kali uji alur penuh, nota siap dalam 7,5 sampai 10 detik, sekali 15 detik lebih. Bukti di `docs/LLM_EVAL.md`.
 - **PostgreSQL + Drizzle** — data berelasi (produk, supplier, PO), transaksi atomik untuk approval, dan skema bertipe TypeScript.
 - **Zod** — satu skema dipakai dua kali: memvalidasi input dari AI, sekaligus dikirim ke Gemini sebagai JSON Schema.
 
@@ -282,8 +298,9 @@ npx vitest run tests/purchase-planner.test.ts   # hanya algoritma, tidak butuh d
 npx vitest run -t "reject"                # satu test berdasarkan nama
 ```
 
-- `purchase-planner.test.ts`: 7 test algoritma.
-- `agent-flow.test.ts`: 17 test alur lengkap dengan database **nyata** dan webhook HTTP **nyata**. Hanya Gemini yang diganti `scriptedProvider` (AI palsu yang jawabannya sudah ditentukan), supaya hasil test selalu sama.
+- `purchase-planner.test.ts`: 9 test algoritma. `budget.test.ts`: 17 test pembacaan budget.
+- `agent-guards.test.ts`: 24 test saat model berbuat salah.
+- `agent-flow.test.ts`: 18 test alur lengkap dengan database **nyata** dan webhook HTTP **nyata**. Hanya Gemini yang diganti `scriptedProvider` (AI palsu yang jawabannya sudah ditentukan), supaya hasil test selalu sama.
 
 Kalau juri bertanya "bagaimana kalian menguji AI yang jawabannya berubah-ubah?": *"Logika di sekitar AI (approval, idempotency, validasi) diuji otomatis dengan AI tiruan yang deterministik. Perilaku model aslinya diuji manual per skenario dan dicatat di LLM_EVAL."*
 

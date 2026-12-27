@@ -2,19 +2,19 @@
 
 **Tim:** Duo Trio · **Ketua:** M. Fikkan El Haq · **Anggota:** Muhammad Rifat Fawaz
 **Lomba:** Tech League 2026 (GDGoC IPB), cabang Software Development
-**Periode laporan:** 17–23 Desember 2026
+**Periode laporan:** 17–27 Desember 2026
 **Repo:** https://github.com/FIKANEL/kulakin
 
 ---
 
 ## 1. Ringkasan
 
-Kulakin adalah aplikasi web dengan agen AI yang menyusun belanja stok (kulakan) toko kelontong sesuai budget. Agen membaca data stok, penjualan, dan harga supplier secara otomatis, menghitung draft pesanan, lalu **berhenti dan meminta persetujuan pemilik** sebelum pesanan dikirim ke supplier. Status per 23 Des 2026: semua fitur inti sudah selesai dan teruji di lingkungan lokal, tetapi aplikasi **belum di-deploy ke production**.
+Kulakin adalah aplikasi web dengan agen AI yang menyusun belanja stok (kulakan) toko kelontong sesuai budget. Agen membaca data stok, penjualan, dan harga supplier secara otomatis, menghitung draft pesanan, lalu **berhenti dan meminta persetujuan pemilik** sebelum pesanan dikirim ke supplier. Status per 27 Des 2026: semua fitur inti sudah selesai dan teruji di lingkungan lokal, tetapi aplikasi **belum di-deploy ke production**.
 
 | Indikator | Nilai |
 |---|---|
 | Fitur inti (alur restock + approval) | Selesai, teruji dengan Gemini sungguhan |
-| Test otomatis | 24 lulus |
+| Test otomatis | 68 lulus |
 | Skenario uji wajib 1–9 | Semua lulus otomatis; 7 dan 8 juga diuji manual dengan Gemini |
 | Waktu dari tujuan sampai nota siap | Umumnya 8–10 detik (5 kali uji, sekali di atas 15 detik) |
 | Deploy production | Belum (butuh akun Neon + Vercel) |
@@ -33,7 +33,7 @@ Detail per file dan persiapan final ada di `docs/BELAJAR_KODE.md` bagian 0.
 | Tahap | Pekerjaan | Bukti |
 |---|---|---|
 | 0 — Keputusan | Ide dikunci (agen restock toko kelontong). Nama diganti dari "WarungPintar" ke **Kulakin** karena nama lama sudah dipakai startup lain. Repo publik, lisensi MIT, CI | `docs/SCOPE.md`, commit awal |
-| 1 — Fondasi | 16 tabel + migrasi, seed sintetis deterministik (40 produk, 4 supplier, 10 minggu penjualan), login demo satu klik, halaman Ringkasan/Stok/Penjualan/Supplier/Riwayat | `src/db/*`, `src/app/(app)/*` |
+| 1 — Fondasi | 17 tabel + migrasi, seed sintetis deterministik (40 produk, 4 supplier, 10 minggu penjualan), login demo satu klik, halaman Ringkasan/Stok/Penjualan/Supplier/Riwayat | `src/db/*`, `src/app/(app)/*` |
 | 2 — Agen | 8 tool dalam 4 kelas risiko, loop agen per langkah yang bisa di-resume, approval gate (setujui / ubah jumlah / tolak) dengan klaim atomik, webhook ke mock supplier (HMAC + idempotency), UI Asisten (rencana, jejak agen, nota persetujuan) | `src/lib/agent/*`, `src/app/api/*` |
 | 3 — Pengerasan | Test skenario 1–9 + double-click + webhook + batas langkah; timeout, retry, fallback model; batas 12 langkah, 250 ribu token, dan 30 tugas per jam; tombol reset demo; perbaikan layout HP | `tests/*`, `docs/LLM_EVAL.md` |
 | 3b — Audit 22–23 Des | 12 bug ditemukan dan diperbaiki, antara lain omzet minggu yang salah, pesanan di bawah minimum order, toko yang dipakai bersama, dan audit log yang selalu mencatat "diubah". UI didesain ulang | `docs/PROGRESS.md` |
@@ -75,7 +75,6 @@ Detail per file dan persiapan final ada di `docs/BELAJAR_KODE.md` bagian 0.
 | Risiko | Dampak | Mitigasi |
 |---|---|---|
 | Kuota free tier Gemini habis saat final | Live demo gagal | Aktifkan billing sebelum 6 Jan; fallback model sudah ada; key bisa diganti setelah freeze |
-| API key sempat ditempel di chat pengembangan | Key bisa disalahgunakan | **Rotasi key** sebelum deploy |
 | Belum diuji ke pemilik warung sungguhan | Klaim manfaat lemah di proposal | Wawancara 3–5 pemilik warung (tugas Rifat) |
 | Data stok kosong/kerugian tidak ditemukan di sumber resmi | Latar belakang kurang kuat | Tulis jujur dan pakai hasil observasi sendiri |
 | Guidebook PDF belum dicek ulang | Format salah | Cocokkan proposal dengan guidebook asli sebelum submit |
@@ -84,7 +83,7 @@ Detail per file dan persiapan final ada di `docs/BELAJAR_KODE.md` bagian 0.
 
 | Tanggal | Pekerjaan | PIC |
 |---|---|---|
-| 24–26 Des | Rotasi key, deploy Neon + Vercel, smoke test incognito + HP | Fikkan |
+| 24–26 Des | Deploy Neon + Vercel, smoke test incognito + HP | Fikkan |
 | 24–28 Des | Wawancara pemilik warung, isi angka observasi di proposal | Rifat |
 | 24 Des – 3 Jan | Belajar kode pakai `docs/BELAJAR_KODE.md` + simulasi tanya jawab | Berdua |
 | Sebelum 4 Jan | **Daftar lomba** (Rp 79.000) | Fikkan |

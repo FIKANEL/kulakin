@@ -39,7 +39,7 @@ sequenceDiagram
   end
   M-->>R: submit_purchase_order(items, alasan)
   R->>R: cek budget + minimum order, simpan "pending"
-  R-->>UI: status awaiting_approval + kartu approval
+  R-->>UI: status awaiting_approval + nota persetujuan
   P->>UI: ubah jumlah (opsional) lalu Setujui
   UI->>R: POST /actions/:id/decide
   R->>T: jalankan submit_purchase_order (harga dihitung ulang dari DB)
@@ -60,11 +60,12 @@ sequenceDiagram
 5. Panggil model. Simpan jawabannya apa adanya, termasuk *thought signature* Gemini, supaya bisa dikirim balik di giliran berikutnya.
 6. Tidak ada tool call berarti selesai, dan teksnya jadi ringkasan akhir.
 7. Ada tool call: jalankan tool otomatis dulu, tool WRITE terakhir. Input divalidasi Zod. Input salah atau tool error dikembalikan ke model sebagai hasil supaya model bisa memperbaiki.
-8. Ada WRITE berarti periksa dulu kelipatan kemasan, minimum order, dan budget. Lolos: buat `action_request` dan set status `awaiting_approval`.
+8. Ada WRITE berarti periksa dulu di kode: kelipatan kemasan, stok supplier, minimum order, budget pemilik, barang yang sudah dipesan di tugas ini, dan pesanan yang sudah ditolak. Lolos: buat `action_request` dan set status `awaiting_approval`. Hanya satu permintaan boleh menunggu.
+9. Jawaban penutup model dicocokkan dengan catatan pesanan (`report.ts`). Kalau bertentangan, tidak ditampilkan.
 
 ## 5. Keputusan manusia (fungsi `decideAction`)
 
-1. Validasi ulang argumen akhir (termasuk jumlah yang diedit pemilik) dengan Zod, lalu periksa kelipatan dan minimum order. Kalau melanggar, permintaan tetap `pending` dan pemilik diberi tahu kurangnya berapa.
+1. Validasi ulang argumen akhir (termasuk jumlah yang diedit pemilik) dengan Zod, lalu periksa kelipatan, minimum order, dan apakah harga berubah sejak nota ditampilkan. Kalau melanggar, permintaan tetap `pending` dan pemilik diberi tahu kurangnya berapa.
 2. **Klaim atomik**: `UPDATE action_requests SET status=... WHERE id=? AND status='pending'`. Kalau dua klik datang bersamaan, hanya satu yang berhasil.
 3. Catat keputusan di `agent_steps` (muncul di jejak agen) dan di `audit_log`.
 4. Kalau ditolak, hasil tool berisi `rejected: true` dan instruksi agar tidak mengajukan ulang. Tidak ada yang dieksekusi.
@@ -77,15 +78,19 @@ Agen tidak menghitung angka sendiri. Ia memanggil `draft_purchase_order`, yang m
 
 1. **Kebutuhan.** Target stok = `max(stok minimum, rata-rata laku per hari × 14)`, dikurangi stok dan barang yang sudah dipesan. Urutannya dari yang paling cepat habis.
 2. **Keranjang per kombinasi supplier.** Dari 4 supplier ada 15 kombinasi. Di setiap kombinasi, tiap barang dibeli dari supplier termurah di kombinasi itu, dalam kelipatan kemasan. Budget dibagi bertahap: semua barang dapat stok 3 hari dulu, lalu 7 hari, lalu 14 hari.
-3. **Pilihan.** Kombinasi yang membuat salah satu supplier di bawah minimum order dibuang. Dari sisanya dipilih yang paling sedikit menyisakan *penjualan hilang 7 hari* (kekurangan stok × harga jual).
+3. **Pilihan.** Kombinasi yang membuat salah satu supplier di bawah minimum order dibuang. Dari sisanya dipilih yang paling sedikit menyisakan *penjualan hilang 7 hari* (kekurangan stok × harga jual). Barang baru menolong sejak hari ia sampai, jadi lama kirim ikut dihitung. Kalau hasilnya sama, dipilih yang menutup kebutuhan paling banyak dengan uang yang sama, artinya yang harganya lebih baik.
 
 Barang yang tidak kebagian masuk daftar "ditunda" beserta alasannya. Kalau budget tidak cukup untuk minimum order mana pun, hasilnya kosong dan agen menyampaikan itu.
 
-Fungsi ini murni (tanpa DB), jadi diuji langsung di `tests/purchase-planner.test.ts`.
+## 6b. Dari mana budgetnya
+
+Budget dibaca dari kalimat pemilik oleh `ownerBudget()` di `src/lib/budget.ts`, bukan dari argumen model. Tidak ada angka yang jelas berarti tidak ada pesanan: agen diminta bertanya. Pemilik sendiri boleh melewati budget saat mengubah nota, dan layar memberi peringatan.
+
+Fungsi `planPurchase()` murni (tanpa DB), jadi diuji langsung di `tests/purchase-planner.test.ts`.
 
 ## 7. Skenario uji
 
-Semua otomatis di `tests/agent-flow.test.ts`. LLM diganti *scripted provider*, sedangkan DB, webhook HTTP, approval, dan audit log tetap asli.
+Skenario di bawah otomatis di `tests/agent-flow.test.ts`. Perilaku model yang keliru (budget dinaikkan, pesanan diulang, laporan bohong) ada di `tests/agent-guards.test.ts`. LLM diganti *scripted provider*, sedangkan DB, webhook HTTP, approval, dan audit log tetap asli.
 
 | # | Skenario | Status |
 |---|---|---|

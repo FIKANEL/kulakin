@@ -1,5 +1,8 @@
 # Progress
 
+## 2026-12-27: pemeriksaan oleh pemeriksa terpisah
+Lima pemeriksa yang tidak ikut menulis kode mencari alasan menolak karya ini. Temuan, bukti, dan statusnya ada di `docs/AUDIT.md`. Perbaikan utama: budget dibaca dari kalimat pemilik, laporan didahului catatan pesanan, lama kirim dihitung, batas pemakaian per jaringan, pemulihan kalau server mati, dan ukuran toko demo disesuaikan dengan warung kecil.
+
 ## 2026-12-23: audit dan poles menyeluruh
 **Diperbaiki**
 - "Omzet 7 hari" memakai minggu terlama, dan grafik Penjualan terbalik.
@@ -14,7 +17,7 @@
 
 **Terverifikasi:** typecheck, lint, 24 test, production build, alur penuh di browser dengan Gemini (desktop dan 390 px).
 
-**Masih menunggu pemilik:** deploy Neon + Vercel, rotasi key Gemini, daftar sebelum 4 Jan, wawancara pemilik warung, video.
+**Masih menunggu pemilik:** deploy Neon + Vercel, daftar sebelum 4 Jan, wawancara pemilik warung, video.
 
 ## 2026-12-17: Tahap 0 s.d. 4 (sebagian besar)
 **Selesai**
@@ -31,7 +34,6 @@
 
 **Berikutnya**
 - [Owner] Buat Neon + import repo ke Vercel (`docs/DEPLOY.md`), lalu smoke test dari incognito dan HP.
-- [Owner] Rotasi API key Gemini (key sempat ditempel di chat).
 - [Tim] Nama tim + partner, isi bagian [ISI] di `docs/SUBMISSION_KIT.md`, daftar sebelum 4 Jan.
 - [Tim] Latihan menjelaskan kode inti, desain poster, rekam video satu take.
 - Tag `v1.0-submission` sebelum 6 Jan.

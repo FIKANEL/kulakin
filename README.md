@@ -18,9 +18,10 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 
 - **Asisten kulakan.** Agen memecah tujuan menjadi rencana 3–6 langkah yang tercentang sendiri, lalu mengerjakannya lewat *function calling*.
 - **Nota yang menunggu persetujuan.** Pesanan tampil sebagai nota (Banyaknya, Nama barang, Harga, Jumlah). Pemilik bisa menyetujui, mengubah jumlah dulu, atau menolak. Tidak ada yang terkirim sebelum itu.
-- **Hitungan yang bisa dites.** Algoritma deterministik mencoba semua kombinasi supplier, membuang yang melanggar minimum order, lalu memilih yang paling menekan penjualan hilang minggu ini. Model bahasa tidak pernah menghitung uang.
-- **Jejak agen.** Setiap tool bisa dibuka: input, output, dan durasinya. Keputusan pemilik ikut tercatat di audit log.
-- **Aman dari kirim ganda.** Klaim atomik di database dan *idempotency key* di webhook. Harga selalu dihitung ulang dari database.
+- **Hitungan yang bisa dites.** Algoritma deterministik mencoba semua kombinasi supplier, membuang yang melanggar minimum order, lalu memilih yang paling menekan penjualan hilang minggu ini, dengan lama kirim ikut dihitung. Model bahasa tidak pernah menghitung uang.
+- **Pagar di kode, bukan di prompt.** Budget dibaca dari kalimat pemilik, bukan dari model. Laporan akhir selalu didahului hasil pesanan dari database.
+- **Jejak agen.** Setiap tool bisa dibuka: input, output, dan durasinya. Keputusan pemilik ikut tercatat di Riwayat.
+- **Aman dari kirim ganda.** Klaim atomik di database dan *idempotency key* di webhook, juga kalau jawaban supplier hilang di jaringan. Harga selalu dihitung ulang dari database.
 - **Toko demo per pengunjung.** Setiap orang yang masuk mendapat toko sendiri, jadi uji coba satu juri tidak mengganggu juri lain.
 
 ## Tech Stack
@@ -63,7 +64,7 @@ Salin `.env.example` menjadi `.env.local`, lalu isi.
 | `GEMINI_FALLBACK_API_KEY` | Tidak | Key terpisah untuk model cadangan |
 | `AUTH_SECRET` | Ya | String acak ≥16 karakter, untuk menandatangani cookie sesi dan webhook |
 | `AGENT_MAX_STEPS` | Tidak | Batas giliran model per tugas, default 12 |
-| `AGENT_RUNS_PER_HOUR_TOTAL` | Tidak | Batas tugas agen per jam untuk semua pengunjung, default 200 (per pengunjung 30) |
+| `AGENT_RUNS_PER_HOUR_TOTAL` | Tidak | Batas tugas agen per jam untuk semua pengunjung, default 200 (per alamat jaringan 30) |
 | `APP_URL` | Tidak | URL publik aplikasi. Default: origin request |
 | `TEST_DATABASE_URL` | Untuk test | Database terpisah khusus test. **Jangan** pakai database demo |
 
@@ -76,9 +77,10 @@ npm install
 cp .env.example .env.local      # lalu isi nilainya
 
 npm run db:migrate              # buat tabel
-npm run db:seed                 # opsional: tombol masuk sudah membuat toko demo sendiri
 npm run dev                     # http://localhost:3000
 ```
+
+`npm run db:seed` tidak diperlukan: tombol masuk membuat toko demo sendiri. Perintah itu **mengosongkan seluruh database** dan hanya untuk pengembangan.
 
 Perintah lain:
 
@@ -99,22 +101,23 @@ Deploy ke Vercel + Neon: lihat [docs/DEPLOY.md](docs/DEPLOY.md).
 4. Rencana tercentang satu per satu, dan **Jejak agen** menampilkan tool yang dipanggil.
 5. Muncul **nota pesanan**. Coba ubah satu jumlah. Kalau pesanan ke satu supplier jatuh di bawah minimum order, tombol setuju terkunci dan alasannya tertulis.
 6. Klik **Setujui dan kirim**. Nota distempel "Terkirim" dan agen menulis laporan.
-7. Buka **Riwayat** untuk melihat audit log.
+7. Buka **Riwayat** untuk melihat catatan kejadian.
 
 Tujuan lain yang layak dicoba:
-- `Budget saya cuma Rp 400.000, apa yang paling penting dibeli dulu?`
+- `Uang saya cuma Rp 1.000.000. Rokok jangan dibeli dulu.`
 - `Barang apa yang lambat laku dan sebaiknya tidak dibeli dulu?`
 - Tolak pesanannya, atau klik **Uji gangguan** di halaman Supplier sebelum menyetujui.
 
 ## Demo Credentials
 
-Tidak perlu username atau password. Tombol **Masuk ke toko demo** membuat satu toko baru (Toko Kelontong Bu Sari, data sintetis) khusus untuk sesi Anda. Toko yang lebih tua dari 7 hari dibersihkan otomatis. **Reset data demo** di Ringkasan hanya mengembalikan toko Anda sendiri.
+Tidak perlu username atau password. Tombol **Masuk ke toko demo** membuat satu toko baru (Toko Kelontong Bu Sari, data sintetis) khusus untuk sesi Anda. Sesi berlaku 14 hari. Toko yang lebih tua dari 21 hari dibersihkan otomatis. Batasnya 20 toko baru per jam dari satu jaringan. **Reset data demo** di Ringkasan hanya mengembalikan toko Anda sendiri.
 
 ## License & Acknowledgments
 
 Dirilis di bawah [MIT License](LICENSE).
 
 - Semua data toko, produk, penjualan, dan supplier adalah **data sintetis**. Tidak ada data pribadi nyata.
+- Belum ada layar untuk memasukkan stok dan penjualan: data toko berasal dari `src/db/seed.ts`.
 - API supplier dan WhatsApp adalah **simulasi** untuk keperluan demo.
 - Dibangun dengan Next.js, Drizzle ORM, Zod, Tailwind CSS, Lucide, dan Google Gemini API.
 - Pemakaian alat AI selama pengembangan dideklarasikan di [docs/AI_USAGE_LOG.md](docs/AI_USAGE_LOG.md).

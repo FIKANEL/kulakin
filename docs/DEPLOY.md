@@ -17,7 +17,7 @@ Langkah yang butuh login akun (Neon, Vercel) harus dilakukan pemilik akun.
 2. Environment Variables (Production):
    - `DATABASE_URL` = connection string Neon
    - `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`
-   - `AUTH_SECRET` = string acak baru (jangan sama dengan lokal)
+   - `AUTH_SECRET` = string acak baru minimal 16 karakter (jangan sama dengan lokal)
    - opsional: `AGENT_RUNS_PER_HOUR_TOTAL`, `GEMINI_FALLBACK_MODEL`, `GEMINI_FALLBACK_API_KEY`
 3. Deploy. Buka URL, lalu klik **Masuk ke toko demo**.
 
@@ -26,6 +26,7 @@ Langkah yang butuh login akun (Neon, Vercel) harus dilakukan pemilik akun.
 - [ ] Alur restock sampai nota menunggu persetujuan muncul
 - [ ] Setujui, lalu PO terkirim dan muncul di Ringkasan + Riwayat
 - [ ] Reset data demo berhasil
+- [ ] Header `x-real-ip` diisi Vercel, jadi batas per jaringan berlaku. Uji: masuk lebih dari 20 kali dalam sejam harus ditolak
 - [ ] Dibuka dari HP lewat QR poster
 
 ## Setelah code freeze (6 Jan 2027) yang BOLEH

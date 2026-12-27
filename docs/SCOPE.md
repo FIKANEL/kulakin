@@ -16,7 +16,7 @@ Data pendukung: lihat `docs/RESEARCH.md`.
    susun rencana, jalankan tool baca otomatis, hasilkan draft Purchase Order optimal terhadap budget.
 2. **Approval gate** — aksi tulis/eksternal/uang (kirim PO, catat pengeluaran) wajib disetujui manusia:
    setujui / ubah jumlah lalu setujui / tolak + alasan.
-3. **Agent Trace & Riwayat Aksi** — rencana, tiap tool call (input, output, durasi), dan keputusan manusia terlihat dan tersimpan di audit log.
+3. **Jejak agen dan Riwayat** — rencana, tiap tool call (input, output, durasi), dan keputusan manusia terlihat dan tersimpan di audit log.
 4. **Data toko** — halaman Ringkasan, Stok, Penjualan, Supplier (data sintetis).
 5. **Reset data demo** — kembalikan ke kondisi seed (untuk juri & maintenance pasca-freeze).
 
@@ -27,7 +27,7 @@ Data pendukung: lihat `docs/RESEARCH.md`.
 4. Agen menjalankan tool COMPUTE: `draft_purchase_order` (prioritas barang cepat laku & hampir habis).
 5. Agen meminta `submit_purchase_order` → **ditahan** sebagai `action_request` berstatus `pending`; run berhenti di `awaiting_approval`.
 6. User menyetujui (boleh edit jumlah) → run dilanjutkan → PO dikirim ke mock supplier (webhook) → pengeluaran tercatat.
-7. Semua jejak tampil di Agent Trace dan tersimpan di `audit_log`.
+7. Semua jejak tampil di Jejak agen dan tersimpan di `audit_log`.
 
 ## Keputusan teknis (terkunci 17 Des 2026)
 | Keputusan | Pilihan |
