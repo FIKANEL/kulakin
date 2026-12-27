@@ -9,7 +9,7 @@ import * as s from "@/db/schema";
 import { getProvider, LlmError, type ChatMessage, type ToolCall } from "@/lib/llm";
 import { getTool, toolSpecs, type ToolContext } from "./tools";
 import { systemPrompt } from "./prompt";
-import { contradicts, getOrderFacts } from "./report";
+import { getOrderFacts, numbersIn, reportIsSafe } from "./report";
 
 export const MAX_STEPS = Number(process.env.AGENT_MAX_STEPS ?? 12);
 export const MAX_TOKENS_PER_RUN = 250_000;
@@ -118,6 +118,12 @@ async function handleCall(run: typeof s.agentRuns.$inferSelect, call: ToolCall, 
         .where(and(eq(s.actionRequests.runId, run.id), eq(s.actionRequests.status, "pending")))
         .limit(1);
       if (open) throw new Error("Masih ada permintaan yang menunggu keputusan pemilik. Ajukan lagi setelah itu.");
+      const [refused] = await db
+        .select({ id: s.actionRequests.id })
+        .from(s.actionRequests)
+        .where(and(eq(s.actionRequests.runId, run.id), eq(s.actionRequests.status, "rejected"), eq(s.actionRequests.toolName, call.name)))
+        .limit(1);
+      if (refused) throw new Error("Pemilik sudah menolak. Jangan ajukan lagi di tugas ini, pemilik bisa memberi tugas baru.");
       const problem = await tool.check?.(ctx, parsed.data);
       if (problem) throw new Error(problem);
       const preview = await tool.preview!(ctx, parsed.data);
@@ -179,7 +185,7 @@ async function closeInterrupted(runId: number) {
     .returning();
   for (const r of cut) {
     const error = "Terputus saat mengirim. Tanyakan ke supplier dulu sebelum memesan lagi.";
-    await db.update(s.purchaseOrders).set({ status: "failed", errorMessage: error }).where(and(eq(s.purchaseOrders.actionRequestId, r.id), eq(s.purchaseOrders.status, "sending")));
+    await db.update(s.purchaseOrders).set({ status: "unknown", errorMessage: error }).where(and(eq(s.purchaseOrders.actionRequestId, r.id), eq(s.purchaseOrders.status, "sending")));
     await addStep(runId, { kind: "tool_result", toolName: r.toolName, callId: r.callId, payload: { output: { ok: false, error } } });
     await finish(runId, { status: "running" });
   }
@@ -218,6 +224,7 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
       return finish(runId, { status: gated ? "awaiting_approval" : "running" });
     }
 
+    if ((run.stepCount >= MAX_STEPS || run.tokenCount >= MAX_TOKENS_PER_RUN) && (await wasDecided(runId))) return endRun(run, null);
     if (run.stepCount >= MAX_STEPS) {
       return finish(runId, {
         status: "failed",
@@ -243,12 +250,7 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
       .where(eq(s.agentRuns.id, runId));
 
     if (result.toolCalls.length === 0) {
-      await closePlan(runId, steps);
-      if (contradicts(result.text ?? "", await getOrderFacts(runId))) {
-        await addStep(runId, { kind: "error", payload: { message: "Penjelasan agen tidak ditampilkan karena tidak cocok dengan catatan pesanan." } });
-        return finish(runId, { status: "completed", finalMessage: null });
-      }
-      return finish(runId, { status: "completed", finalMessage: result.text ?? null });
+      return endRun(run, result.text ?? null);
     }
 
     // Automatic tools first, WRITE tools last, so the approval card sees up-to-date data.
@@ -263,30 +265,51 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
     if (!exists) return; // the demo store was reset meanwhile
     await addStep(runId, { kind: "error", payload: { message: msg } });
     // The owner already decided, only the closing words are missing: the task is done and the order facts are shown.
-    const decided = await db
-      .select({ id: s.actionRequests.id })
-      .from(s.actionRequests)
-      .where(and(eq(s.actionRequests.runId, runId), ne(s.actionRequests.status, "pending")))
-      .limit(1);
-    if (e instanceof LlmError && decided.length) {
-      await closePlan(runId, await db.select().from(s.agentSteps).where(eq(s.agentSteps.runId, runId)));
-      return finish(runId, { status: "completed", finalMessage: null });
-    }
+    if (e instanceof LlmError && (await wasDecided(runId))) return endRun(run, null);
     return finish(runId, { status: "failed", errorMessage: msg });
   }
 }
 
-// The model sometimes forgets to tick a step. Close open ones, so a finished task never shows work in progress.
-async function closePlan(runId: number, steps: (typeof s.agentSteps.$inferSelect)[]) {
-  const refused = steps.some((st) => st.kind === "approval_decision" && (st.payload as { decision?: string }).decision === "reject");
-  const [{ plan }] = await db.select({ plan: s.agentRuns.plan }).from(s.agentRuns).where(eq(s.agentRuns.id, runId));
-  await db.update(s.agentRuns).set({ plan: settlePlan(plan, refused) }).where(eq(s.agentRuns.id, runId));
+async function wasDecided(runId: number) {
+  const [row] = await db
+    .select({ id: s.actionRequests.id })
+    .from(s.actionRequests)
+    .where(and(eq(s.actionRequests.runId, runId), ne(s.actionRequests.status, "pending")))
+    .limit(1);
+  return !!row;
 }
 
-// A step still "in_progress" was started. It is done, unless it is the last thing the agent tried and the owner said no.
-export function settlePlan(plan: s.PlanStep[], refused: boolean): s.PlanStep[] {
-  const lastDone = plan.findLastIndex((st) => st.status === "done");
-  return plan.map((st, i) => (st.status === "in_progress" ? { ...st, status: refused && i > lastDone ? "skipped" : "done" } : st));
+// Ends a task: checks the model's closing text against the database and ticks the plan to match what happened.
+async function endRun(run: typeof s.agentRuns.$inferSelect, text: string | null) {
+  const facts = await getOrderFacts(run.id);
+  const requests = await db.select().from(s.actionRequests).where(eq(s.actionRequests.runId, run.id));
+  const [{ plan }] = await db.select({ plan: s.agentRuns.plan }).from(s.agentRuns).where(eq(s.agentRuns.id, run.id));
+  await db.update(s.agentRuns).set({ plan: settlePlan(plan, facts.length > 0 && facts.every((f) => f.status === "sent")) }).where(eq(s.agentRuns.id, run.id));
+
+  let finalMessage = text;
+  if (text) {
+    const steps = await db.select({ payload: s.agentSteps.payload, kind: s.agentSteps.kind }).from(s.agentSteps).where(eq(s.agentSteps.runId, run.id));
+    const [earlier] = await db.select({ id: s.purchaseOrders.id }).from(s.purchaseOrders).where(and(eq(s.purchaseOrders.storeId, run.storeId), eq(s.purchaseOrders.status, "sent"))).limit(1);
+    const knownNumbers = numbersIn([run.goal, facts, facts.reduce((sum, f) => sum + f.total, 0), steps.filter((st) => st.kind === "tool_result").map((st) => st.payload)]);
+    const safe = reportIsSafe(text, {
+      facts,
+      refused: requests.some((r) => r.status === "rejected"),
+      messageSent: requests.some((r) => r.toolName === "send_notification" && r.status === "executed"),
+      earlierOrders: !!earlier,
+      knownNumbers,
+    });
+    if (!safe) finalMessage = null;
+  }
+  await finish(run.id, { status: "completed", finalMessage });
+}
+
+// The model ticks its own checklist and is sometimes wrong. A step about sending follows the order records;
+// any other step that was started counts as done.
+export function settlePlan(plan: s.PlanStep[], allSent: boolean): s.PlanStep[] {
+  return plan.map((st) => {
+    if (/\b(kirim|ajukan|pesan ke|purchase order)/i.test(st.title)) return { ...st, status: allSent ? "done" : "skipped" };
+    return st.status === "in_progress" ? { ...st, status: "done" } : st;
+  });
 }
 
 export class RunBusyError extends Error {}

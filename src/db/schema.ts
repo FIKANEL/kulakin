@@ -89,7 +89,7 @@ export const purchaseOrders = pgTable("purchase_orders", {
   storeId: integer("store_id").references(() => stores.id).notNull(),
   supplierId: integer("supplier_id").references(() => suppliers.id).notNull(),
   actionRequestId: integer("action_request_id").references(() => actionRequests.id),
-  status: text("status").notNull(), // sending | sent | failed
+  status: text("status").notNull(), // sending | sent | failed | unknown (no answer: it may have arrived)
   total: integer("total").notNull(),
   supplierRef: text("supplier_ref"),
   errorMessage: text("error_message"),

@@ -315,8 +315,8 @@ export async function lastDraft(runId: number) {
   return out && typeof out.budget === "number" ? (out as Draft) : null;
 }
 
-// Within one task the agent may not order a product that is already on its way, nor ask again for what the owner refused.
-async function assertNotRepeated(runId: number, priced: { product_id: number; supplier_id: number; qty: number; productName: string }[]) {
+// Within one task the agent may not order a product again that is on its way, or that may have arrived without an answer.
+async function assertNotRepeated(runId: number, priced: { product_id: number; productName: string }[]) {
   const sent = await db
     .select({ productId: s.poItems.productId })
     .from(s.poItems)
@@ -325,12 +325,6 @@ async function assertNotRepeated(runId: number, priced: { product_id: number; su
     .where(and(eq(s.actionRequests.runId, runId), ne(s.purchaseOrders.status, "failed")));
   const again = priced.find((p) => sent.some((x) => x.productId === p.product_id));
   if (again) throw new Error(`${again.productName} sudah dipesan di tugas ini. Ajukan hanya barang yang belum terkirim.`);
-
-  const refused = await db
-    .select({ args: s.actionRequests.args })
-    .from(s.actionRequests)
-    .where(and(eq(s.actionRequests.runId, runId), eq(s.actionRequests.status, "rejected"), eq(s.actionRequests.toolName, "submit_purchase_order")));
-  if (refused.some((r) => sameItems((r.args as { items: OrderItem[] }).items, priced))) throw new Error("Pemilik sudah menolak pesanan ini. Jangan diajukan lagi.");
 }
 
 export type OrderItem = { product_id: number; supplier_id: number; qty: number };
@@ -412,8 +406,10 @@ const submitPurchaseOrder = defineTool({
         await db.insert(s.expenses).values({ storeId: ctx.storeId, poId: po.id, category: "kulakan", amount: subtotal, note: `PO-${String(po.id).padStart(4, "0")} ke ${lines[0].supplierName}` });
         results.push({ supplier: lines[0].supplierName, poNumber: `PO-${String(po.id).padStart(4, "0")}`, status: "sent", total: subtotal, supplierRef: data.supplier_ref });
       } catch (e) {
-        const msg = e instanceof Error ? (e.name === "TimeoutError" || e.name === "TypeError" ? "Supplier tidak menjawab. Pesanan mungkin sudah masuk, tanyakan dulu sebelum memesan lagi." : e.message) : String(e);
-        await db.update(s.purchaseOrders).set({ status: "failed", errorMessage: msg }).where(eq(s.purchaseOrders.id, po.id));
+        // No answer is not the same as "no": the order may have arrived, so it still counts against the budget.
+        const noAnswer = e instanceof Error && (e.name === "TimeoutError" || e.name === "TypeError");
+        const msg = e instanceof Error ? (noAnswer ? "Supplier tidak menjawab. Pesanan mungkin sudah masuk, tanyakan dulu sebelum memesan lagi." : e.message) : String(e);
+        await db.update(s.purchaseOrders).set({ status: noAnswer ? "unknown" : "failed", errorMessage: msg }).where(eq(s.purchaseOrders.id, po.id));
         results.push({ supplier: lines[0].supplierName, poNumber: `PO-${String(po.id).padStart(4, "0")}`, status: "failed", total: subtotal, error: msg });
       }
     }

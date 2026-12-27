@@ -15,6 +15,8 @@ export type Decision =
 
 export type DecideResult = { ok: true; status: string } | { ok: false; error: string; alreadyDecided?: boolean };
 
+const ALREADY = { ok: false, error: "Nota ini sudah diputuskan sebelumnya, misalnya dari tab lain. Pilihan Anda barusan tidak dipakai.", alreadyDecided: true } as const;
+
 export async function decideAction(requestId: number, userId: number, storeId: number, d: Decision, baseUrl: string): Promise<DecideResult> {
   const [req] = await db
     .select({ r: s.actionRequests, run: s.agentRuns })
@@ -22,6 +24,8 @@ export async function decideAction(requestId: number, userId: number, storeId: n
     .innerJoin(s.agentRuns, eq(s.agentRuns.id, s.actionRequests.runId))
     .where(eq(s.actionRequests.id, requestId));
   if (!req || req.run.storeId !== storeId) return { ok: false, error: "Permintaan tidak ditemukan." };
+
+  if (req.r.status !== "pending") return ALREADY;
 
   const tool = getTool(req.r.toolName);
   if (!tool) return { ok: false, error: "Tool tidak dikenal." };
@@ -65,7 +69,7 @@ export async function decideAction(requestId: number, userId: number, storeId: n
     })
     .where(and(eq(s.actionRequests.id, requestId), eq(s.actionRequests.status, "pending")))
     .returning();
-  if (!claimed) return { ok: false, error: "Permintaan ini sudah diputuskan sebelumnya.", alreadyDecided: true };
+  if (!claimed) return ALREADY;
 
   const runId = claimed.runId;
   await addStep(runId, {

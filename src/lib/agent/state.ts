@@ -1,5 +1,5 @@
 // Shapes a run into what the Asisten page needs: plan, trace, approval cards.
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { pricePoItems, getTool, lastDraft, budgetOf, sameItems } from "./tools";
@@ -159,7 +159,9 @@ export type RunState = NonNullable<Awaited<ReturnType<typeof getRunState>>>;
 
 export async function listRuns(storeId: number, limit = 15) {
   return db
-    .select({ id: s.agentRuns.id, goal: s.agentRuns.goal, status: s.agentRuns.status, createdAt: s.agentRuns.createdAt })
+    .select({ id: s.agentRuns.id, goal: s.agentRuns.goal, status: s.agentRuns.status, createdAt: s.agentRuns.createdAt,
+      failedOrders: sql<boolean>`exists (select 1 from ${s.actionRequests} ar where ar.run_id = ${s.agentRuns.id} and ar.status in ('failed', 'partial'))`,
+    })
     .from(s.agentRuns)
     .where(eq(s.agentRuns.storeId, storeId))
     .orderBy(desc(s.agentRuns.id))

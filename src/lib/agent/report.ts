@@ -1,13 +1,13 @@
 // What really happened to the orders of one task, read from the database.
 // Why: the model writes the closing words, but it can be wrong. The owner always sees these facts first,
-// and a closing text that contradicts them is not shown at all.
+// and the model's text is only added when nothing in it goes against them.
 import { eq, asc } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 
-export type OrderFact = { supplier: string; poNumber: string; total: number; status: "sent" | "failed" | "sending"; error: string | null };
+export type OrderFact = { supplier: string; poNumber: string; total: number; status: "sent" | "failed" | "unknown" | "sending"; error: string | null };
 
-export const poNumber = (id: number) => `PO-${String(id).padStart(4, "0")}`;
+const poNumber = (id: number) => `PO-${String(id).padStart(4, "0")}`;
 
 export async function getOrderFacts(runId: number): Promise<OrderFact[]> {
   const rows = await db
@@ -20,19 +20,36 @@ export async function getOrderFacts(runId: number): Promise<OrderFact[]> {
   return rows.map((r) => ({ supplier: r.supplier, poNumber: poNumber(r.id), total: r.total, status: r.status as OrderFact["status"], error: r.error }));
 }
 
-const SAYS_SENT = /\b(terkirim|sudah (di)?(kirim|pesan)|(telah|berhasil) (di)?(kirim|pesan)|sudah dipesankan|sukses)\b/i;
-const NOT_REALLY = /\b(tidak|belum|gagal|batal|dibatalkan|jangan|sebelum|kalau|jika|akan|setelah|tanpa|kecuali)\b/i;
-const EVERYTHING = /\b(semua|seluruh|kedua|ketiga|keempat)\b/i;
-const SAYS_WAITING = /\bmenunggu (persetujuan|keputusan|izin)\b/i;
+const NEGATED = String.raw`\b(tidak|belum|gagal|batal|jangan|akan|bisa|dapat|untuk|sebelum|setelah|kalau|jika|siap)\s+(\S+\s+){0,2}`;
+const SENT = String.raw`(terkirim|dikirim(kan)?|diorder|dipesan(kan)?|dibeli(kan)?|diproses|(sudah|telah) (saya |kami )?(kirim|order|pesan|beli)(kan)?|pesanan(nya)? (sudah |telah )?(beres|selesai|masuk|jalan|sukses|berhasil)|masuk ke supplier|barang(nya)? (akan )?(datang|tiba|sampai))\b`;
 
-/** True when the model's closing text claims something about the orders that the database does not confirm. */
-export function contradicts(text: string, facts: OrderFact[]): boolean {
-  const sent = facts.filter((f) => f.status === "sent").length;
-  const failed = facts.length - sent;
-  return text.split(/[\n.!?;]+/).some((sentence) => {
-    const claimsSent = SAYS_SENT.test(sentence) && !NOT_REALLY.test(sentence);
-    if (claimsSent && sent === 0) return true;
-    if (claimsSent && failed > 0 && EVERYTHING.test(sentence)) return true;
-    return sent > 0 && SAYS_WAITING.test(sentence) && !NOT_REALLY.test(sentence);
+/**
+ * Decides whether the model's closing text may be shown.
+ * Strict on purpose: hiding a good text costs little (the facts are on screen), showing a false one costs trust.
+ */
+export function reportIsSafe(
+  text: string,
+  ctx: { facts: OrderFact[]; refused: boolean; messageSent: boolean; earlierOrders: boolean; knownNumbers: Set<number> },
+): boolean {
+  // Refused or failed: the page explains that itself, in words written by code.
+  if (ctx.refused || ctx.facts.some((f) => f.status !== "sent")) return false;
+  const sent = ctx.facts.length > 0;
+  for (const m of text.matchAll(/rp\s?(-?[\d.]*\d)/gi)) if (!ctx.knownNumbers.has(Number(m[1].replace(/\./g, "")))) return false;
+  if (sent) return !new RegExp(`${NEGATED}(terkirim|dikirim|diproses)|menunggu (persetujuan|keputusan|izin)|tidak ada pesanan`, "i").test(text);
+
+  // Nothing was ordered in this task: no sentence may say otherwise.
+  return !text.split(/[\n.!;]+/).some((sentence) => {
+    if (sentence.includes("?")) return false;
+    if (ctx.messageSent && /whatsapp|\bwa\b/i.test(sentence)) return false;
+    if (ctx.earlierOrders && /sudah dipesan/i.test(sentence)) return false; // true: goods from an earlier task are on their way
+    return new RegExp(SENT, "i").test(sentence.replace(/\btidak ada (pesanan|barang) yang \S+/gi, "").replace(new RegExp(NEGATED + SENT, "gi"), ""));
   });
+}
+
+/** Every whole number the tools returned in this task: the only amounts the model can truthfully mention. */
+export function numbersIn(value: unknown, into = new Set<number>()): Set<number> {
+  if (typeof value === "number") into.add(value);
+  else if (typeof value === "string") for (const m of value.matchAll(/\d[\d.]*\d|\d/g)) into.add(Number(m[0].replace(/\./g, "")));
+  else if (value && typeof value === "object") for (const v of Object.values(value)) numbersIn(v, into);
+  return into;
 }

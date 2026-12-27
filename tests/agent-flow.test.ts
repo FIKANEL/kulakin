@@ -259,8 +259,8 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
       { id: "2", title: "Hitung draft", status: "done" as const },
       { id: "3", title: "Kirim pesanan", status: "in_progress" as const },
     ];
-    expect(settlePlan(plan, false).map((p) => p.status)).toEqual(["done", "done", "done"]);
-    expect(settlePlan(plan, true).map((p) => p.status)).toEqual(["done", "done", "skipped"]);
+    expect(settlePlan(plan, true).map((p) => p.status)).toEqual(["done", "done", "done"]);
+    expect(settlePlan(plan, false).map((p) => p.status)).toEqual(["done", "done", "skipped"]);
   });
 
   it("stops after the step limit instead of looping forever", async () => {

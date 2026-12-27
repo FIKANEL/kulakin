@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { driveRun, lastToolOutput, scriptedProvider, startMockSupplierServer } from "./helpers";
-import { contradicts, type OrderFact } from "@/lib/agent/report";
+import { numbersIn, reportIsSafe, type OrderFact } from "@/lib/agent/report";
 
 type Line = { productId: number; supplierId: number; qty: number; subtotal: number };
 type Draft = { lines: Line[]; error?: string };
@@ -80,8 +80,13 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
     expect(pos.reduce((sum, p) => sum + p.total, 0)).toBeLessThanOrEqual(1_500_000);
   });
 
-  it("a refused order cannot be asked again", async () => {
-    const run = await play([draft(1_500_000), submitDraft, submitDraft, () => ({ text: "Baik." })]);
+  it("after a refusal the agent cannot ask again, not even with a small change", async () => {
+    const smaller = (m: Parameters<typeof submitDraft>[0]) => {
+      const c = submitDraft(m);
+      c.calls[0].args.items = c.calls[0].args.items.slice(0, 5);
+      return c;
+    };
+    const run = await play([draft(1_500_000), submitDraft, submitDraft, smaller, () => ({ text: "Baik." })]);
     const [req] = await requests();
     await decideAction(req.id, ids.userId, ids.storeId, { decision: "reject" }, server.baseUrl);
     expect((await driveRun(run.id, server.baseUrl)).status).toBe("completed");
@@ -186,11 +191,30 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
     await advanceRun(run.id, server.baseUrl);
     const state = await getRunState(run.id, ids.storeId);
     expect(state!.run.status).toBe("completed");
-    expect(state!.orders[0]).toMatchObject({ status: "failed" });
+    expect(state!.orders[0]).toMatchObject({ status: "unknown" });
     expect(state!.orders[0].error).toContain("Terputus");
   });
 
-  it("the supplier got the order but the answer was lost: ordering it again does not double it", async () => {
+  it("the supplier got the order but the answer was lost: one retry finds the first order", async () => {
+    await play([draft(1_500_000), submitDraft, () => ({ text: "Selesai." })]);
+    const realFetch = globalThis.fetch;
+    let lost = 0;
+    globalThis.fetch = async (...args) => {
+      const res = await realFetch(...args);
+      if (lost++ === 0) throw new TypeError("connection lost");
+      return res;
+    };
+    try {
+      await approve((await requests())[0].id);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    const pos = await db.select().from(s.purchaseOrders);
+    expect(pos.every((p) => p.status === "sent")).toBe(true);
+    expect(await db.select().from(s.supplierInbox)).toHaveLength(pos.length);
+  });
+
+  it("no answer at all: the order counts as possibly sent, so it cannot be ordered again in this task", async () => {
     const run = await play([draft(1_500_000), submitDraft, submitDraft, () => ({ text: "Selesai." })]);
     const realFetch = globalThis.fetch;
     globalThis.fetch = async (...args) => {
@@ -198,16 +222,13 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
       throw new TypeError("connection lost");
     };
     try {
-      const [first] = await requests();
-      await approve(first.id);
+      await approve((await requests())[0].id);
     } finally {
       globalThis.fetch = realFetch;
     }
-    const before = await db.select().from(s.supplierInbox);
-    expect((await driveRun(run.id, server.baseUrl)).status).toBe("awaiting_approval");
-    await approve((await requests())[1].id);
-    expect(await db.select().from(s.supplierInbox)).toHaveLength(before.length);
-    expect((await getRunState(run.id, ids.storeId))!.orders.filter((o) => o.status === "sent")).toHaveLength(before.length);
+    expect((await driveRun(run.id, server.baseUrl)).status).toBe("completed");
+    expect(await requests()).toHaveLength(1);
+    expect((await getRunState(run.id, ids.storeId))!.orders.every((o) => o.status === "unknown")).toBe(true);
   });
 
   it("two tabs cannot start two tasks at once", async () => {
@@ -218,19 +239,44 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
   });
 });
 
-describe("contradicts: closing text against the order facts", () => {
-  const sent: OrderFact = { supplier: "A", poNumber: "PO-0001", total: 1, status: "sent", error: null };
+describe("reportIsSafe: the model's closing text against the order records", () => {
+  const sent: OrderFact = { supplier: "A", poNumber: "PO-0001", total: 1_499_150, status: "sent", error: null };
   const failed: OrderFact = { ...sent, status: "failed", error: "gangguan" };
+  const base = { refused: false, messageSent: false, earlierOrders: false, knownNumbers: numbersIn({ total: 1_499_150, note: "budget Rp 1.500.000" }) };
+  const check = (text: string, facts: OrderFact[], extra = {}) => reportIsSafe(text, { ...base, facts, ...extra });
+
   it.each([
-    ["Pesanan sudah terkirim.", [], true],
-    ["Pesanan tidak dikirim.", [], false],
-    ["Pesanan belum terkirim karena ditolak.", [], false],
-    ["Budgetnya berapa?", [], false],
-    ["Pesanan sudah terkirim ke A.", [sent], false],
-    ["Semua pesanan sudah terkirim.", [sent, failed], true],
-    ["Pesanan ke A terkirim. Pesanan ke B gagal terkirim.", [sent, failed], false],
-    ["Pesanan menunggu persetujuan Anda.", [sent], true],
-  ] as [string, OrderFact[], boolean][])("%s", (text, facts, expected) => expect(contradicts(text, facts)).toBe(expected));
+    "Semua pesanan sudah terkirim tanpa kendala.",
+    "Pesanan sudah masuk ke supplier.",
+    "Sudah saya order semuanya.",
+    "Pesanan beres, barang datang besok.",
+    "Tidak ada masalah, pesanan sudah dikirim.",
+  ])("nothing ordered, hidden: %s", (text) => expect(check(text, [])).toBe(false));
+
+  it.each([
+    "Budgetnya berapa?",
+    "Pesanan belum bisa dikirim karena budget di bawah minimum order.",
+    "Tidak ada pesanan yang dikirim.",
+    "Barang paling lambat laku: Sirup Melon dan Sereal Jagung.",
+    "Grosir Sumber Rejeki paling murah dan kirim 1 hari.",
+  ])("nothing ordered, shown: %s", (text) => expect(check(text, [])).toBe(true));
+
+  it("all sent: shown when the numbers are real, hidden when invented or reversed", () => {
+    expect(check("Pesanan terkirim, total Rp 1.499.150 dari budget Rp 1.500.000.", [sent])).toBe(true);
+    expect(check("Pesanan terkirim, total Rp 900.000.", [sent])).toBe(false);
+    expect(check("Tidak ada pesanan yang dikirim.", [sent])).toBe(false);
+    expect(check("Pesanan menunggu persetujuan Anda.", [sent])).toBe(false);
+  });
+
+  it("refused or failed: always written by code", () => {
+    expect(check("Baik, tidak dikirim.", [], { refused: true })).toBe(false);
+    expect(check("Ke A terkirim, ke B gagal.", [sent, failed])).toBe(false);
+  });
+
+  it("true sentences about a WhatsApp message or an earlier order stay", () => {
+    expect(check("Rekap stok sudah dikirim ke WhatsApp Anda.", [], { messageSent: true })).toBe(true);
+    expect(check("Mi instan sudah dipesan 40 bungkus.", [], { earlierOrders: true })).toBe(true);
+  });
 });
 
 describe("session cookie", async () => {
