@@ -6,7 +6,7 @@ Semua isi di sini diambil dari produk yang benar-benar sudah dibangun. Proposal 
 
 ## A. Proposal teknis
 
-Sudah jadi: `docs/lomba/SoftDev_DuoTrio_MFikkanElHaq_Proposal.docx` dan `.pdf` (8 halaman isi, 1 halaman pustaka, 4 halaman lampiran). Yang masih perlu tim:
+Sudah jadi: `docs/lomba/SoftDev_DuoTrio_MFikkanElHaq_Proposal.docx` dan `.pdf` (9 halaman isi, 1 halaman pustaka, 4 halaman lampiran). Yang masih perlu tim:
 - **[ISI]** Ganti sampul dengan template resmi kalau panitia menyediakan.
 - **[ISI]** Kalau wawancara pemilik warung jadi, tambahkan hasilnya di B.1 sebagai observasi tim, bukan statistik nasional.
 - Pastikan program studi Rifat di sampul benar.
