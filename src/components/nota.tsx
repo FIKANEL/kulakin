@@ -2,6 +2,7 @@
 // Banyaknya / Nama barang / Harga / Jumlah, one block per supplier.
 // Used for the approval gate (editable), for decided orders (stamped), and as the sample on the login page.
 import { angka, rupiah } from "@/lib/format";
+import { QtyInput } from "./qty-input";
 
 export type NotaItem = {
   productId: number;
@@ -20,6 +21,8 @@ export const itemKey = (i: { productId: number; supplierId: number }) => `${i.pr
 
 // Same rules as the server (findOrderProblem in tools.ts), shown while the owner is typing.
 export function notaProblem(items: NotaItem[], qty: Record<string, number>): string | null {
+  const unreadable = items.find((i) => qty[itemKey(i)] < 0);
+  if (unreadable) return `${unreadable.productName}: isi dengan angka bulat, misalnya 12.`;
   const active = items.filter((i) => qty[itemKey(i)] > 0);
   if (active.length === 0) return "Semua jumlah nol. Kalau tidak jadi belanja, pilih Tolak.";
   if (active.some((i) => qty[itemKey(i)] > 10_000)) return "Paling banyak 10.000 per barang.";
@@ -64,7 +67,7 @@ export function NotaTable({
   onChange?: (key: string, value: number) => void;
   disabled?: boolean;
 }) {
-  const total = items.reduce((sum, i) => sum + (qty[itemKey(i)] ?? 0) * i.unitCost, 0);
+  const total = items.reduce((sum, i) => sum + Math.max(0, qty[itemKey(i)] ?? 0) * i.unitCost, 0);
   return (
     <table className="w-full border-y-2 border-accent text-[15px]">
       <thead className="text-left text-sm text-accent-strong">
@@ -76,7 +79,7 @@ export function NotaTable({
         </tr>
       </thead>
       {groupBySupplier(items).map((g) => {
-        const subtotal = g.items.reduce((sum, i) => sum + (qty[itemKey(i)] ?? 0) * i.unitCost, 0);
+        const subtotal = g.items.reduce((sum, i) => sum + Math.max(0, qty[itemKey(i)] ?? 0) * i.unitCost, 0);
         return (
           <tbody key={g.supplierId} className="border-b border-accent">
             <tr>
@@ -95,18 +98,7 @@ export function NotaTable({
                 <tr key={key} className="border-t border-nota-line">
                   <td className="px-2 py-1.5 align-top sm:px-3">
                     {onChange ? (
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        aria-label={`Jumlah ${i.productName}`}
-                        min={0}
-                        step={i.packSize}
-                        value={String(q)}
-                        onFocus={(e) => e.target.select()} // typing replaces the number instead of adding to it
-                        disabled={disabled}
-                        onChange={(e) => onChange(key, Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-                        className={`h-10 w-[4.5rem] rounded-sm border bg-surface px-2 text-right tabular-nums ${q !== i.qty ? "border-danger font-bold" : "border-nota-line"}`}
-                      />
+                      <QtyInput label={`Jumlah ${i.productName}`} value={q} changed={q !== i.qty} disabled={disabled} onChange={(v) => onChange(key, v)} />
                     ) : (
                       <span className="tabular-nums">{angka(q)}</span>
                     )}
@@ -119,7 +111,7 @@ export function NotaTable({
                     </span>
                   </td>
                   <td className="hidden border-l border-nota-line px-3 py-1.5 text-right align-top tabular-nums sm:table-cell">{angka(i.unitCost)}</td>
-                  <td className="border-l border-nota-line px-3 py-1.5 text-right align-top tabular-nums">{angka(q * i.unitCost)}</td>
+                  <td className="border-l border-nota-line px-3 py-1.5 text-right align-top tabular-nums">{angka(Math.max(0, q) * i.unitCost)}</td>
                 </tr>
               );
             })}
