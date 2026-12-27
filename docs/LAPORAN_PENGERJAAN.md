@@ -9,11 +9,11 @@
 
 ## 1. Ringkasan
 
-Kulakin adalah aplikasi web dengan agen AI yang menyusun belanja stok (kulakan) toko kelontong sesuai budget. Agen membaca data stok, penjualan, dan harga supplier secara otomatis, menghitung draft pesanan, lalu **berhenti dan meminta persetujuan pemilik** sebelum pesanan dikirim ke supplier. Status per 27 Des 2026: semua fitur inti sudah selesai dan teruji di lingkungan lokal, tetapi aplikasi **belum di-deploy ke production**.
+Kulakin adalah aplikasi web dengan agen AI yang menyusun belanja stok (kulakan) toko kelontong sesuai budget. Agen membaca data stok, penjualan, dan harga supplier secara otomatis, menghitung draft pesanan, lalu **berhenti dan meminta persetujuan pemilik** sebelum pesanan dikirim ke supplier. Status per 27 Des 2026: semua fitur inti sudah selesai dan diuji di lingkungan lokal, tetapi aplikasi **belum di-deploy ke production**.
 
 | Indikator | Nilai |
 |---|---|
-| Fitur inti (alur restock + approval) | Selesai, teruji dengan Gemini sungguhan |
+| Fitur inti (alur restock + approval) | Selesai. Alur lengkap diuji dengan Gemini sungguhan pada versi 23 Des; versi terakhir baru diuji dengan model tiruan |
 | Test otomatis | 68 lulus |
 | Skenario uji wajib 1–9 | Semua lulus otomatis; 7 dan 8 juga diuji manual dengan Gemini |
 | Waktu dari tujuan sampai nota siap | Umumnya 8–10 detik (5 kali uji, sekali di atas 15 detik) |
@@ -83,9 +83,9 @@ Detail per file dan persiapan final ada di `docs/BELAJAR_KODE.md` bagian 0.
 
 | Tanggal | Pekerjaan | PIC |
 |---|---|---|
-| 24–26 Des | Deploy Neon + Vercel, smoke test incognito + HP | Fikkan |
-| 24–28 Des | Wawancara pemilik warung, isi angka observasi di proposal | Rifat |
-| 24 Des – 3 Jan | Belajar kode pakai `docs/BELAJAR_KODE.md` + simulasi tanya jawab | Berdua |
+| 28–29 Des | Deploy Neon + Vercel, smoke test incognito + HP | Fikkan |
+| 28 Des – 2 Jan | Wawancara pemilik warung, isi angka observasi di proposal | Rifat |
+| 28 Des – 3 Jan | Belajar kode pakai `docs/BELAJAR_KODE.md` + simulasi tanya jawab | Berdua |
 | Sebelum 4 Jan | **Daftar lomba** (Rp 79.000) | Fikkan |
 | 1–3 Jan | Finalisasi proposal (sampul template resmi), poster dengan QR ke URL production, Surat Orisinalitas | Berdua |
 | 4–5 Jan | Rekam video satu take dari production, tag `v1.0-submission`, submit | Berdua |

@@ -90,7 +90,7 @@ Ada 3 kelompok tabel:
 **c. Agen** — paling penting untuk ditanya juri:
 - `agent_runs`: satu baris = satu tugas. Kolom `status` bernilai `running`, `awaiting_approval`, `completed`, atau `failed`. Kolom `plan` berisi checklist rencana.
 - `agent_steps`: **semua kejadian dalam satu tugas, berurutan** (`seq`). Jenisnya (`kind`): `user_message`, `llm_message`, `tool_call`, `tool_result`, `approval_decision`, `error`.
-- `action_requests`: permintaan izin untuk aksi berisiko. Status `pending` → `approved`/`rejected` → `executed`/`partial` (sebagian supplier gagal)/`failed`.
+- `action_requests`: permintaan izin untuk aksi berisiko. Status `pending` → `approved`/`rejected` → `executed`/`partial` (sebagian supplier gagal)/`failed`. Di `purchase_orders`, status `unknown` berarti supplier tidak menjawab: pesanan mungkin sudah masuk, jadi tetap dihitung ke budget dan tidak dipesan ulang.
 - `audit_log`: catatan siapa melakukan apa. Terhapus hanya kalau toko demonya direset atau dibersihkan.
 
 Dua keputusan desain yang sering ditanya:
@@ -148,7 +148,7 @@ Urutan di dalam `advanceRun`:
 1. KUNCI run (kolom locked_until) → kalau tab lain sedang memproses, keluar
 2. Masih ada approval pending?      → keluar (status awaiting_approval)
 3. Sisa tool call dari giliran lalu? → jalankan dulu
-4. Sudah 12 giliran / token habis?   → status failed (batas pengaman)
+4. Sudah 12 giliran / token habis?   → failed, atau completed kalau pemilik sudah memutuskan
 5. stepsToMessages(steps)            → bangun ulang percakapan dari agent_steps
 6. provider.generate(...)            → panggil Gemini
 7. Simpan jawaban Gemini apa adanya (llm_message), termasuk "thought signature"
@@ -171,9 +171,9 @@ if (tool.risk === "WRITE") {
 
 Tidak ada jalur kode lain yang memanggil `tool.run()` untuk tool WRITE dari runner. Satu-satunya tempat tool WRITE dijalankan adalah `decideAction()` di `approvals.ts`, dan fungsi itu hanya dipanggil oleh endpoint yang ditekan manusia. Sebelum menyimpan permintaan, runner juga memanggil `tool.check()` (kelipatan kemasan, minimum order) dan `preview()` (total tidak boleh melebihi sisa budget pemilik, barang yang sudah dipesan di tugas ini tidak boleh diulang).
 
-**Budget pemilik** dibaca `ownerBudget()` dari kalimat pemilik, bukan dari angka yang dikirim Gemini. Alasannya: kalau Gemini keliru menulis 15.000.000, pagar yang memakai angka Gemini ikut naik. Bug ini ditemukan saat pemeriksaan 27 Des.
+**Budget pemilik** dibaca `ownerBudget()` dari kalimat pemilik, bukan dari angka yang dikirim Gemini. Alasannya: kalau Gemini keliru menulis 15.000.000, pagar yang memakai angka Gemini ikut naik. Bug ini ditemukan saat pemeriksaan 27 Des. Aturannya sengaja kaku: harus ada tepat satu angka uang. Pemeriksaan kedua menemukan "uang saya 5 juta, belanja cukup 1 juta saja" terbaca 5 juta, jadi sekarang kalimat dengan dua angka membuat agen bertanya.
 
-**Laporan akhir** ditulis Gemini, tetapi hasil pesanan di atasnya ditulis kode dari tabel `purchase_orders`. Kalau kalimat Gemini bertentangan ("sudah terkirim" padahal ditolak), `contradicts()` di `report.ts` menyembunyikannya. Batasnya: ini pencocokan kata, bukan pemahaman bahasa. Karena itu catatan pesanan selalu ditampilkan lebih dulu.
+**Laporan akhir** ditulis Gemini, tetapi hasil pesanan di atasnya ditulis kode dari tabel `purchase_orders`, termasuk kalau hasilnya nol. Kalimat Gemini hanya ikut tampil kalau lolos `reportIsSafe()` di `report.ts`: (1) kalau pemilik menolak atau ada pesanan gagal, kalimatnya tidak dipakai; (2) setiap "Rp ..." harus ada di hasil tool; (3) kalau tidak ada pesanan, tidak boleh ada klaim terkirim; (4) kalau terkirim, tidak boleh ada klaim sebaliknya. Batasnya: ini pencocokan kata, bukan pemahaman bahasa. Karena itu catatan dari database selalu tampil lebih dulu.
 
 **Thought signature** (pasti ditanya kalau juri paham Gemini): model Gemini 3 mengirim teks terenkripsi berisi "jejak berpikir" di setiap jawaban yang memanggil fungsi. Teks itu **wajib** dikirim balik persis apa adanya di giliran berikutnya. Kalau tidak, Gemini menolak dengan error 40Karena itu jawaban Gemini disimpan mentah (`raw`) di `agent_steps` dan diputar ulang di `gemini.ts`.
 
@@ -298,7 +298,7 @@ npx vitest run tests/purchase-planner.test.ts   # hanya algoritma, tidak butuh d
 npx vitest run -t "reject"                # satu test berdasarkan nama
 ```
 
-- `purchase-planner.test.ts`: 9 test algoritma. `budget.test.ts`: 17 test pembacaan budget.
+- `purchase-planner.test.ts`: 9 test algoritma. `budget.test.ts`: 31 test pembacaan budget.
 - `agent-guards.test.ts`: 24 test saat model berbuat salah.
 - `agent-flow.test.ts`: 18 test alur lengkap dengan database **nyata** dan webhook HTTP **nyata**. Hanya Gemini yang diganti `scriptedProvider` (AI palsu yang jawabannya sudah ditentukan), supaya hasil test selalu sama.
 

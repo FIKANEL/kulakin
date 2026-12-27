@@ -60,8 +60,9 @@ sequenceDiagram
 5. Panggil model. Simpan jawabannya apa adanya, termasuk *thought signature* Gemini, supaya bisa dikirim balik di giliran berikutnya.
 6. Tidak ada tool call berarti selesai, dan teksnya jadi ringkasan akhir.
 7. Ada tool call: jalankan tool otomatis dulu, tool WRITE terakhir. Input divalidasi Zod. Input salah atau tool error dikembalikan ke model sebagai hasil supaya model bisa memperbaiki.
-8. Ada WRITE berarti periksa dulu di kode: kelipatan kemasan, stok supplier, minimum order, budget pemilik, barang yang sudah dipesan di tugas ini, dan pesanan yang sudah ditolak. Lolos: buat `action_request` dan set status `awaiting_approval`. Hanya satu permintaan boleh menunggu.
-9. Jawaban penutup model dicocokkan dengan catatan pesanan (`report.ts`). Kalau bertentangan, tidak ditampilkan.
+8. Ada WRITE berarti periksa dulu di kode: kelipatan kemasan, stok supplier, minimum order, budget pemilik, barang yang sudah dipesan di tugas ini, dan apakah pemilik sudah menolak (satu penolakan menutup pengajuan jenis itu di tugas ini). Lolos: buat `action_request` dan set status `awaiting_approval`. Hanya satu permintaan boleh menunggu.
+9. Layar selalu menampilkan catatan pesanan yang ditulis kode, termasuk "Tidak ada pesanan yang dikirim". Jawaban penutup model hanya ikut tampil kalau `reportIsSafe()` (`report.ts`) tidak menemukan yang bertentangan. Kalau pemilik menolak atau ada pesanan yang gagal, hanya catatan kode yang tampil.
+10. Batas langkah atau model mati setelah pemilik memutuskan tetap ditutup dengan catatan pesanan, bukan pesan error.
 
 ## 5. Keputusan manusia (fungsi `decideAction`)
 
@@ -84,7 +85,7 @@ Barang yang tidak kebagian masuk daftar "ditunda" beserta alasannya. Kalau budge
 
 ## 6b. Dari mana budgetnya
 
-Budget dibaca dari kalimat pemilik oleh `ownerBudget()` di `src/lib/budget.ts`, bukan dari argumen model. Tidak ada angka yang jelas berarti tidak ada pesanan: agen diminta bertanya. Pemilik sendiri boleh melewati budget saat mengubah nota, dan layar memberi peringatan.
+Budget dibaca dari kalimat pemilik oleh `ownerBudget()` di `src/lib/budget.ts`, bukan dari argumen model. Hanya dipakai kalau ada tepat satu angka uang yang jelas. Tidak ada angka, dua angka ("uang saya 5 juta, belanja 1 juta saja"), rentang, atau kalimat tentang omzet berarti tidak ada pesanan: agen diminta bertanya. Pemilik sendiri boleh melewati budget saat mengubah nota, dan layar memberi peringatan.
 
 Fungsi `planPurchase()` murni (tanpa DB), jadi diuji langsung di `tests/purchase-planner.test.ts`.
 

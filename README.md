@@ -101,7 +101,7 @@ Deploy ke Vercel + Neon: lihat [docs/DEPLOY.md](docs/DEPLOY.md).
 2. **Ringkasan** menunjukkan perkiraan penjualan yang hilang kalau minggu ini tidak kulakan. Klik **Siapkan belanja stok**.
 3. Tujuan sudah terisi: `Siapkan belanja stok minggu ini, budget Rp 1.500.000.` Klik **Kerjakan**.
 4. Rencana tercentang satu per satu, dan **Jejak agen** menampilkan tool yang dipanggil.
-5. Muncul **nota pesanan**. Coba ubah satu jumlah. Kalau pesanan ke satu supplier jatuh di bawah minimum order, tombol setuju terkunci dan alasannya tertulis.
+5. Muncul **nota pesanan**. Coba ubah **Kopi Sachet Susu jadi 0**: pesanan ke Distributor Minuman Segar jatuh di bawah minimum order, jadi tombol setuju terkunci dan alasannya tertulis. Kembalikan ke 24 untuk melanjutkan.
 6. Klik **Setujui dan kirim**. Nota distempel "Terkirim" dan agen menulis laporan.
 7. Buka **Riwayat** untuk melihat catatan kejadian.
 
@@ -122,6 +122,6 @@ Dirilis di bawah [MIT License](LICENSE).
 - Belum ada layar untuk memasukkan stok dan penjualan: data toko berasal dari `src/db/seed.ts`.
 - API supplier dan WhatsApp adalah **simulasi** untuk keperluan demo.
 - Dibangun dengan Next.js, Drizzle ORM, Zod, Tailwind CSS, Lucide, dan Google Gemini API.
-- Pemakaian alat AI selama pengembangan dideklarasikan di [docs/AI_USAGE_LOG.md](docs/AI_USAGE_LOG.md).
+- Sebagian besar kode, pengujian, dokumentasi, dan rancangan visual ditulis dengan Claude (Anthropic) berdasarkan arahan dan keputusan tim. Rinciannya di [docs/AI_USAGE_LOG.md](docs/AI_USAGE_LOG.md).
 - Dibuat oleh tim Duo Trio untuk Tech League 2026 yang diselenggarakan oleh GDGoC IPB.
 - Panduan memahami kode untuk tim: [docs/BELAJAR_KODE.md](docs/BELAJAR_KODE.md).
