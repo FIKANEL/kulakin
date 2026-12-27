@@ -25,7 +25,7 @@ export async function decideAction(requestId: number, userId: number, storeId: n
     .where(eq(s.actionRequests.id, requestId));
   if (!req || req.run.storeId !== storeId) return { ok: false, error: "Permintaan tidak ditemukan." };
 
-  if (req.r.status !== "pending") return ALREADY;
+  if (req.r.status !== "pending" || req.run.status !== "awaiting_approval") return ALREADY;
 
   const tool = getTool(req.r.toolName);
   if (!tool) return { ok: false, error: "Tool tidak dikenal." };
