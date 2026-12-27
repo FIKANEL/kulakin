@@ -91,7 +91,7 @@ export async function decideAction(requestId: number, userId: number, storeId: n
       rejected: true,
       note: d.note || "Pemilik menolak tanpa alasan.",
       instruction: d.note
-        ? "Aksi ini TIDAK dijalankan. Kalau catatan pemilik meminta perubahan, sesuaikan jumlah atau barangnya lalu ajukan SATU nota baru yang tetap muat di budget. Kalau catatannya hanya membatalkan, tutup tugas."
+        ? "Aksi ini TIDAK dijalankan. Kalau catatan pemilik meminta perubahan, ajukan SATU nota baru: salin items dari pengajuan tadi, ubah HANYA barang yang disebut pemilik persis seperti catatannya (barang yang tidak dimau dihapus, 'cukup 5' berarti qty 5), dan biarkan barang lain apa adanya. Jangan memanggil draft_purchase_order, kecuali pemilik meminta total yang lebih kecil. Kalau catatannya hanya membatalkan, tutup tugas."
         : "Aksi ini TIDAK dijalankan. Jangan ajukan lagi, tutup tugas.",
     };
   } else {
