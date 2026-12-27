@@ -84,7 +84,7 @@ export function NotaTable({
                 <span className="font-bold">{g.supplierName}</span>
                 <span className="text-sm text-ink-muted">
                   {" "}
-                  {rupiah(subtotal)}, minimum {rupiah(g.minOrder)}, sampai {g.leadTimeDays} hari lagi
+                  {rupiah(subtotal)}, minimum {rupiah(g.minOrder)}, kirim {g.leadTimeDays} hari
                 </span>
               </td>
             </tr>

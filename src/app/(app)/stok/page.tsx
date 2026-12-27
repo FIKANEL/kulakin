@@ -53,7 +53,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
               <th className={`${th} hidden text-right xl:table-cell`}>Minimum</th>
               <th className={`${th} hidden text-right lg:table-cell`}>Laku per minggu</th>
               <th className={`${th} text-right`}>Habis dalam</th>
-              <th className={`${th} hidden text-right sm:table-cell`}>Harga jual</th>
+              <th className={`${th} hidden text-right lg:table-cell`}>Harga jual</th>
               <th className={`${th} hidden sm:table-cell`}>Status</th>
             </tr>
           }
@@ -74,7 +74,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
               <td className={`${tdNum} hidden xl:table-cell`}>{angka(r.minStock)}</td>
               <td className={`${tdNum} hidden lg:table-cell`}>{angka(r.avgWeeklySales)}</td>
               <td className={tdNum}>{daysText(r.daysOfCover)}</td>
-              <td className={`${tdNum} hidden sm:table-cell`}>{rupiah(r.sellPrice)}</td>
+              <td className={`${tdNum} hidden lg:table-cell`}>{rupiah(r.sellPrice)}</td>
               <td className={`${td} hidden sm:table-cell`}>
                 <StockBadge status={r.status} />
               </td>
