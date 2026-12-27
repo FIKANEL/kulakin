@@ -11,7 +11,7 @@ import { getTool, toolSpecs, type ToolContext } from "./tools";
 import { systemPrompt } from "./prompt";
 import { getOrderFacts, numbersIn, reportIsSafe } from "./report";
 
-export const MAX_STEPS = Number(process.env.AGENT_MAX_STEPS ?? 12);
+export const MAX_STEPS = Number(process.env.AGENT_MAX_STEPS || 12);
 export const MAX_TOKENS_PER_RUN = 250_000;
 const TOOL_TIMEOUT_MS = 15_000;
 
@@ -171,10 +171,6 @@ async function finish(runId: number, patch: Partial<typeof s.agentRuns.$inferIns
   await db.update(s.agentRuns).set({ ...patch, lockedUntil: null, updatedAt: new Date() }).where(eq(s.agentRuns.id, runId));
 }
 
-export async function stopRun(runId: number, message: string) {
-  await finish(runId, { status: "failed", errorMessage: message });
-}
-
 // The server stopped between "approved" and "sent" (a restart, a crash). Nobody will finish that order anymore,
 // so after a minute it is closed as failed with a clear warning, and the owner decides again.
 async function closeInterrupted(runId: number) {
@@ -195,7 +191,8 @@ async function closeInterrupted(runId: number) {
  * Advance a run by one model turn.
  * Returns quickly when the run is not in `running` state or another request holds the lock.
  */
-export async function advanceRun(runId: number, baseUrl: string): Promise<void> {
+/** `mayStart` is asked once, right before the first model call of a task: the route uses it for the hourly limit. */
+export async function advanceRun(runId: number, baseUrl: string, mayStart?: () => Promise<boolean>): Promise<void> {
   await closeInterrupted(runId);
   // Lock: only one request may advance a run at a time (double clicks, two tabs).
   const [run] = await db
@@ -233,6 +230,10 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
     }
     if (run.tokenCount >= MAX_TOKENS_PER_RUN) {
       return finish(runId, { status: "failed", errorMessage: "Agen berhenti karena batas pemakaian model per tugas tercapai." });
+    }
+
+    if (run.stepCount === 0 && mayStart && !(await mayStart())) {
+      return finish(runId, { status: "failed", errorMessage: "Batas pemakaian demo per jam sudah tercapai. Coba lagi nanti." });
     }
 
     const provider = getProvider();

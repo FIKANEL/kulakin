@@ -18,7 +18,7 @@ Langkah yang butuh login akun (Neon, Vercel) harus dilakukan pemilik akun.
    - `DATABASE_URL` = connection string Neon
    - `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`
    - `AUTH_SECRET` = string acak baru minimal 16 karakter (jangan sama dengan lokal)
-   - opsional: `AGENT_RUNS_PER_HOUR_TOTAL`, `GEMINI_FALLBACK_MODEL`, `GEMINI_FALLBACK_API_KEY`
+   - opsional: `DEMO_LOGINS_PER_HOUR`, `AGENT_RUNS_PER_HOUR`, `AGENT_RUNS_PER_HOUR_TOTAL`, `GEMINI_FALLBACK_MODEL`, `GEMINI_FALLBACK_API_KEY`
 3. Deploy. Buka URL, lalu klik **Masuk ke toko demo**.
 
 ## 3. Cek sebelum submit (dari browser incognito, seperti juri)
@@ -26,10 +26,11 @@ Langkah yang butuh login akun (Neon, Vercel) harus dilakukan pemilik akun.
 - [ ] Alur restock sampai nota menunggu persetujuan muncul
 - [ ] Setujui, lalu PO terkirim dan muncul di Ringkasan + Riwayat
 - [ ] Reset data demo berhasil
-- [ ] Header `x-real-ip` diisi Vercel, jadi batas per jaringan berlaku. Uji: masuk lebih dari 20 kali dalam sejam harus ditolak
+- [ ] Header `x-real-ip` diisi Vercel, jadi batas per jaringan berlaku. Uji **dari jaringan lain, misalnya data seluler**: masuk lebih dari 20 kali dalam sejam harus ditolak. Jangan dari jaringan yang dipakai demo, karena jaringan itu ikut terkunci satu jam
 - [ ] Dibuka dari HP lewat QR poster
 
 ## Setelah code freeze (6 Jan 2027) yang BOLEH
 - Restart / redeploy commit yang sama (`v1.0-submission`)
 - Isi ulang kuota / ganti `GEMINI_API_KEY` di env Vercel
 - Reset data demo
+- Sebelum final 17 Jan: naikkan `DEMO_LOGINS_PER_HOUR` dan `AGENT_RUNS_PER_HOUR` (misalnya 150), karena semua orang di Wi-Fi lokasi terlihat sebagai satu alamat. Lalu redeploy commit yang sama
