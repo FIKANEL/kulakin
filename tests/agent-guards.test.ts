@@ -16,6 +16,7 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
   const { setProviderForTests } = await import("@/lib/llm");
   const { createRun, RunBusyError } = await import("@/lib/agent/runner");
   const { decideAction } = await import("@/lib/agent/approvals");
+  const { budgetOf } = await import("@/lib/agent/tools");
   const { getRunState } = await import("@/lib/agent/state");
   const { LlmError } = await import("@/lib/llm/types");
 
@@ -80,7 +81,7 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
     expect(pos.reduce((sum, p) => sum + p.total, 0)).toBeLessThanOrEqual(1_500_000);
   });
 
-  it("after a refusal the agent cannot ask again, not even with a small change", async () => {
+  it("after a plain refusal the agent cannot ask again, not even with a small change", async () => {
     const smaller = (m: Parameters<typeof submitDraft>[0]) => {
       const c = submitDraft(m);
       c.calls[0].args.items = c.calls[0].args.items.slice(0, 5);
@@ -91,6 +92,40 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
     await decideAction(req.id, ids.userId, ids.storeId, { decision: "reject" }, server.baseUrl);
     expect((await driveRun(run.id, server.baseUrl)).status).toBe("completed");
     expect(await requests()).toHaveLength(1);
+  });
+
+  it("a refusal with a note earns one improved order, not the same one and not a third", async () => {
+    const smaller = (n: number) => (m: Parameters<typeof submitDraft>[0]) => {
+      const c = submitDraft(m);
+      c.calls[0].args.items = c.calls[0].args.items.map((x, i) => (i === 0 ? { ...x, qty: n } : x));
+      return c;
+    };
+    const run = await play([draft(1_500_000), submitDraft, submitDraft, smaller(6), smaller(0), () => ({ text: "Baik." })]);
+    const reject = async (i: number) => decideAction((await requests())[i].id, ids.userId, ids.storeId, { decision: "reject", note: "Minyak goreng cukup 6" }, server.baseUrl);
+    await reject(0);
+    expect((await driveRun(run.id, server.baseUrl)).status).toBe("awaiting_approval");
+    expect(await requests()).toHaveLength(2);
+    await reject(1);
+    expect((await driveRun(run.id, server.baseUrl)).status).toBe("completed");
+    expect(await requests()).toHaveLength(2);
+    expect(await db.select().from(s.purchaseOrders)).toHaveLength(0);
+  });
+
+  it("an amount in the refusal note lowers the budget, never raises it", async () => {
+    for (const [note, left] of [["Terlalu mahal, paling Rp 1.000.000", 1_000_000], ["Boleh sampai Rp 5.000.000", 1_500_000]] as const) {
+      const run = await play([draft(1_500_000), submitDraft]);
+      const req = (await requests()).at(-1)!;
+      await decideAction(req.id, ids.userId, ids.storeId, { decision: "reject", note }, server.baseUrl);
+      expect((await budgetOf(run.id)).left).toBe(left);
+      await db.update(s.agentRuns).set({ status: "completed" }).where(eq(s.agentRuns.id, run.id));
+    }
+  });
+
+  it("a WhatsApp message also waits for the owner, and is only recorded as a simulation", async () => {
+    await play([() => ({ calls: [{ name: "send_notification", args: { message: "Rekap stok hari ini." } }] }), () => ({ text: "Rekap sudah dikirim ke WhatsApp Anda." })], "Kirim rekap stok ke WhatsApp saya");
+    expect(await db.select().from(s.notifications)).toHaveLength(0);
+    await approve((await requests())[0].id);
+    expect((await db.select().from(s.notifications))[0]).toMatchObject({ channel: "whatsapp-mock", message: "Rekap stok hari ini." });
   });
 
   it("after a partial failure only the failed supplier can be ordered again", async () => {

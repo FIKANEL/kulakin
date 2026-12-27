@@ -232,12 +232,16 @@ const NO_BUDGET = "Pemilik belum menyebut budget dengan angka yang jelas. Jangan
 // The limit for this task, read from the owner's own sentence, minus what this task already ordered.
 export async function budgetOf(runId: number) {
   const [run] = await db.select({ goal: s.agentRuns.goal }).from(s.agentRuns).where(eq(s.agentRuns.id, runId));
+  // An amount in the owner's refusal note can only lower the limit: "paling Rp 1.000.000" counts, a higher one needs a new task.
+  const notes = await db.select({ note: s.actionRequests.decisionNote }).from(s.actionRequests).where(eq(s.actionRequests.runId, runId));
   const [{ spent }] = await db
     .select({ spent: sql<number>`coalesce(sum(${s.purchaseOrders.total}), 0)::int` })
     .from(s.purchaseOrders)
     .innerJoin(s.actionRequests, eq(s.actionRequests.id, s.purchaseOrders.actionRequestId))
     .where(and(eq(s.actionRequests.runId, runId), ne(s.purchaseOrders.status, "failed")));
-  const budget = ownerBudget(run.goal);
+  const asked = ownerBudget(run.goal);
+  const lowered = notes.map((n) => ownerBudget(n.note ?? "")).filter((n) => n !== null);
+  const budget = asked === null ? null : Math.min(asked, ...lowered);
   return { budget, spent, left: Math.max(0, (budget ?? 0) - spent) };
 }
 

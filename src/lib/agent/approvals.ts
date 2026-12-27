@@ -90,7 +90,9 @@ export async function decideAction(requestId: number, userId: number, storeId: n
     output = {
       rejected: true,
       note: d.note || "Pemilik menolak tanpa alasan.",
-      instruction: "Aksi ini TIDAK dijalankan. Jangan ajukan ulang aksi yang sama kecuali pemilik memintanya.",
+      instruction: d.note
+        ? "Aksi ini TIDAK dijalankan. Kalau catatan pemilik meminta perubahan, sesuaikan jumlah atau barangnya lalu ajukan SATU nota baru yang tetap muat di budget. Kalau catatannya hanya membatalkan, tutup tugas."
+        : "Aksi ini TIDAK dijalankan. Jangan ajukan lagi, tutup tugas.",
     };
   } else {
     try {

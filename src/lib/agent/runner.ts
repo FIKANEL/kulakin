@@ -7,7 +7,7 @@ import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getProvider, LlmError, type ChatMessage, type ToolCall } from "@/lib/llm";
-import { getTool, toolSpecs, type ToolContext } from "./tools";
+import { getTool, sameItems, toolSpecs, type OrderItem, type ToolContext } from "./tools";
 import { systemPrompt } from "./prompt";
 import { getOrderFacts, numbersIn, reportIsSafe } from "./report";
 
@@ -118,12 +118,14 @@ async function handleCall(run: typeof s.agentRuns.$inferSelect, call: ToolCall, 
         .where(and(eq(s.actionRequests.runId, run.id), eq(s.actionRequests.status, "pending")))
         .limit(1);
       if (open) throw new Error("Masih ada permintaan yang menunggu keputusan pemilik. Ajukan lagi setelah itu.");
-      const [refused] = await db
-        .select({ id: s.actionRequests.id })
+      // A refusal that says what to change earns one new proposal. A plain "no", or a second refusal, closes the subject.
+      const refused = await db
+        .select({ note: s.actionRequests.decisionNote, args: s.actionRequests.args })
         .from(s.actionRequests)
-        .where(and(eq(s.actionRequests.runId, run.id), eq(s.actionRequests.status, "rejected"), eq(s.actionRequests.toolName, call.name)))
-        .limit(1);
-      if (refused) throw new Error("Pemilik sudah menolak. Jangan ajukan lagi di tugas ini, pemilik bisa memberi tugas baru.");
+        .where(and(eq(s.actionRequests.runId, run.id), eq(s.actionRequests.status, "rejected"), eq(s.actionRequests.toolName, call.name)));
+      if (refused.length > 1 || (refused.length === 1 && !refused[0].note)) throw new Error("Pemilik sudah menolak. Jangan ajukan lagi di tugas ini, pemilik bisa memberi tugas baru.");
+      const before = (refused[0]?.args as { items?: OrderItem[] } | undefined)?.items;
+      if (before && sameItems(before, (parsed.data as { items: OrderItem[] }).items)) throw new Error("Nota ini sama dengan yang ditolak. Ubah sesuai catatan pemilik.");
       const problem = await tool.check?.(ctx, parsed.data);
       if (problem) throw new Error(problem);
       const preview = await tool.preview!(ctx, parsed.data);
@@ -294,7 +296,7 @@ async function endRun(run: typeof s.agentRuns.$inferSelect, text: string | null)
     const knownNumbers = numbersIn([run.goal, facts, facts.reduce((sum, f) => sum + f.total, 0), steps.filter((st) => st.kind === "tool_result").map((st) => st.payload)]);
     const safe = reportIsSafe(text, {
       facts,
-      refused: requests.some((r) => r.status === "rejected"),
+      refused: requests.some((r) => r.status === "rejected") && facts.length === 0,
       messageSent: requests.some((r) => r.toolName === "send_notification" && r.status === "executed"),
       earlierOrders: !!earlier,
       knownNumbers,

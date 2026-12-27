@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Check, LoaderCircle, Minus } from "lucide-react";
 import type { RunState, ApprovalCard } from "@/lib/agent/state";
+import { ownerBudget } from "@/lib/budget";
 import { angka, rupiah, formatWib } from "@/lib/format";
 import { NotaTable, Stamp, itemKey, notaProblem } from "@/components/nota";
 import { Badge, Card, CardHeader, primaryButton, secondaryButton, type Tone } from "@/components/ui";
@@ -40,7 +41,10 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
 export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { initial: RunState | null; initialGoal: string; urgent: UrgentItem[]; recentRuns: RecentRun[] }) {
   const router = useRouter();
   const [state, setState] = useState<RunState | null>(initial);
-  const [goal, setGoal] = useState(initialGoal);
+  // The agent asked for the budget: put the request back in the box, so the owner only adds the number.
+  const unanswered = !!state && state.run.status === "completed" && state.approvals.length === 0 && /budget[^.]*\?/i.test(state.run.finalMessage ?? "") && ownerBudget(state.run.goal) === null;
+  const [typed, setGoal] = useState<string | null>(initialGoal || null);
+  const goal = typed ?? (unanswered ? state.run.goal : "");
   const [busy, setBusy] = useState(false);
   const [netError, setNetError] = useState<string | null>(null);
   const following = useRef(false);
@@ -111,10 +115,16 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
     report?.focus({ preventScroll: true });
   }, [ended]);
 
+  // Refused with a note: the improved order replaces the old one at the top, so bring it into view.
+  const pendingId = state?.approvals.find((a) => a.status === "pending")?.id;
+  useEffect(() => {
+    if (pendingId && decidedHere.current) document.getElementById(`nota-${pendingId}`)?.scrollIntoView({ block: "start" });
+  }, [pendingId]);
+
   const goalForm = (
     <Card className="p-4">
       <label htmlFor="goal" className="font-bold">
-        {state ? "Tugas berikutnya" : "Mau belanja apa, budgetnya berapa?"}
+        {unanswered ? "Lengkapi permintaan Anda dengan satu angka budget" : state ? "Tugas berikutnya" : "Mau belanja apa, budgetnya berapa?"}
       </label>
       <textarea
         id="goal"
@@ -196,7 +206,7 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
 
         {status === "failed" && <ErrorCard message={state.run.errorMessage ?? "Agen berhenti."} note={state.orders.length ? undefined : "Tidak ada pesanan yang dikirim. Anda bisa memberi tugas baru."} />}
 
-        {state.approvals.map((a) => (a.status === "pending" ? <PendingApproval key={a.id} card={a} onDecided={decided} /> : <DecidedApproval key={a.id} card={a} />))}
+        {[...state.approvals].sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") || b.id - a.id).map((a) => (a.status === "pending" ? <PendingApproval key={a.id} card={a} onDecided={decided} /> : <DecidedApproval key={a.id} card={a} />))}
 
         {netError && (
           <ErrorCard
@@ -370,7 +380,7 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
   }
 
   return (
-    <section ref={box} tabIndex={-1} className="scroll-mt-28 border border-nota-line bg-nota focus:outline-none" aria-label="Persetujuan diperlukan">
+    <section id={`nota-${card.id}`} ref={box} tabIndex={-1} className="scroll-mt-36 md:scroll-mt-6 border border-nota-line bg-nota focus:outline-none" aria-label="Persetujuan diperlukan">
       <div className="px-3 pt-3 pb-3 sm:px-4">
         <h2 className="text-xl font-bold text-accent-strong">{items.length ? "Nota pesanan, menunggu persetujuan Anda" : `${TOOL_LABEL[card.toolName] ?? card.toolName}, menunggu persetujuan Anda`}</h2>
         <p className="mt-1.5 leading-relaxed wrap-anywhere">{card.reason}</p>
@@ -414,12 +424,12 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
             }}
           >
             <label htmlFor={`note-${card.id}`} className="text-[15px]">
-              Alasan menolak, boleh dikosongkan
+              Apa yang perlu diubah? Agen menyusun satu nota baru. Kosongkan kalau batal saja.
             </label>
             <input id={`note-${card.id}`} autoFocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className="mt-1 h-11 w-full rounded border border-nota-line bg-surface px-3" />
             <div className="mt-3 flex flex-wrap gap-2">
               <button disabled={sending} className="min-h-11 rounded bg-danger px-4 font-bold text-white disabled:opacity-60">
-                {sending ? "Menolak..." : "Tolak pesanan"}
+                {sending ? "Menolak..." : note.trim() ? "Tolak dan minta perbaikan" : "Tolak pesanan"}
               </button>
               <button type="button" onClick={() => setRejecting(false)} disabled={sending} className={secondaryButton}>
                 Kembali

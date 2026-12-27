@@ -173,7 +173,7 @@ export function planPurchase(input: {
     lostSalesWithOrder: best ? best.lostSales : without,
     combinationsChecked: checked,
     combinationsBelowMinOrder: belowMin,
-    supplierChoice: choiceText(best, checked, belowMin),
+    supplierChoice: choiceText(best),
     note:
       lines.length > 0
         ? undefined
@@ -184,10 +184,10 @@ export function planPurchase(input: {
 }
 
 // Plain words for the owner; the numbers behind it are in combinationsChecked and combinationsBelowMinOrder.
-function choiceText(best: Basket | null, checked: number, belowMin: number) {
+function choiceText(best: Basket | null) {
   if (!best) return "";
   const names = best.suppliers.map((x) => x.supplierName).join(" dan ");
-  return `${names} dipilih karena minimum order-nya tercapai dan pilihan ini paling sedikit menyisakan rak kosong minggu ini (${checked} kombinasi supplier dibandingkan, ${belowMin} tidak memenuhi minimum order).`;
+  return `${names} dipilih karena minimum order-nya tercapai dan pilihan ini paling sedikit menyisakan rak kosong minggu ini.`;
 }
 
 export function urgencyOf(available: number, daysOfCover: number | null): Urgency {
