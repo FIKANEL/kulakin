@@ -243,7 +243,7 @@ function OrderFacts({ state }: { state: RunState }) {
       {orders.map((o) => (
         <li key={o.poNumber} className="flex items-baseline justify-between gap-3 px-4 py-2">
           <span>
-            <b>{o.supplier}</b> <span className="text-sm text-ink-muted">{o.poNumber}</span>
+            <b>{o.supplier}</b> <span className="whitespace-nowrap text-sm text-ink-muted">{o.poNumber}</span>
             {o.error && <span className="block text-sm text-danger">{o.error}</span>}
           </span>
           <span className="shrink-0 text-right tabular-nums">
