@@ -14,7 +14,7 @@ export default async function SupplierPage() {
 
   return (
     <>
-      <PageHeader title="Supplier" description="Semua supplier di sini tiruan. Pesanan dikirim lewat webhook ke server supplier simulasi di aplikasi ini." />
+      <PageHeader title="Supplier" description="Semua supplier di sini tiruan. Pesanan yang Anda setujui dikirim ke server simulasi, bukan ke toko sungguhan." />
       <Card>
         <ul className="divide-y divide-line">
           {suppliers.map((sup) => (

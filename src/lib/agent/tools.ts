@@ -267,6 +267,7 @@ async function pricePoItems(storeId: number, items: z.infer<typeof poItemsSchema
       unit: s.products.unit,
       supplierName: s.suppliers.name,
       minOrder: s.suppliers.minOrder,
+      leadTimeDays: s.suppliers.leadTimeDays,
     })
     .from(s.supplierPrices)
     .innerJoin(s.products, eq(s.products.id, s.supplierPrices.productId))
@@ -278,7 +279,7 @@ async function pricePoItems(storeId: number, items: z.infer<typeof poItemsSchema
     .map((i) => {
       const r = rows.find((x) => x.productId === i.product_id && x.supplierId === i.supplier_id);
       if (!r) throw new Error(`Supplier ${i.supplier_id} tidak menjual produk ${i.product_id}`);
-      return { ...i, unitCost: r.unitCost, packSize: r.packSize, inStock: r.inStock, productName: r.productName, unit: r.unit, supplierName: r.supplierName, minOrder: r.minOrder, subtotal: i.qty * r.unitCost };
+      return { ...i, unitCost: r.unitCost, packSize: r.packSize, inStock: r.inStock, productName: r.productName, unit: r.unit, supplierName: r.supplierName, minOrder: r.minOrder, leadTimeDays: r.leadTimeDays, subtotal: i.qty * r.unitCost };
     });
   return { priced, total: priced.reduce((sum, i) => sum + i.subtotal, 0) };
 }

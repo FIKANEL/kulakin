@@ -21,3 +21,7 @@ describe("ownerBudget", () => {
     ["Beli air mineral 600 ml dan beras 5 kg", null],
   ])("%s", (goal, expected) => expect(ownerBudget(goal)).toBe(expected));
 });
+
+it("reads the example goals of the assistant page", () => {
+  expect(ownerBudget("Uang saya cuma Rp 1.000.000. Rokok jangan dibeli dulu.")).toBe(1_000_000);
+});

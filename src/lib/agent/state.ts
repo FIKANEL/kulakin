@@ -41,11 +41,13 @@ export type ApprovalCard = {
     unitCost: number;
     subtotal: number;
     minOrder: number;
+    leadTimeDays: number;
   }[];
   budget?: number;
   alreadySpent?: number; // sent earlier in the same task
   // Estimated sales lost to empty shelves in the next 7 days, without and with this order.
   lostSales?: { without: number; with: number };
+  deferred?: string[]; // products that ran out of budget
   message?: string;
 };
 
@@ -119,6 +121,7 @@ export async function getRunState(runId: number, storeId: number) {
         unitCost: i.unitCost,
         subtotal: i.subtotal,
         minOrder: i.minOrder,
+        leadTimeDays: i.leadTimeDays,
       }));
       const { budget, spent } = await budgetOf(runId);
       if (budget !== null) card.budget = budget;
@@ -126,6 +129,8 @@ export async function getRunState(runId: number, storeId: number) {
       // The estimate belongs to the draft; show it only when this order is that draft.
       const draft = await lastDraft(runId);
       if (draft && sameItems(draft.lines.map((l) => ({ product_id: l.productId, supplier_id: l.supplierId, qty: l.qty })), args.items)) {
+        const bought = new Set(draft.lines.map((l) => l.productId));
+        card.deferred = draft.deferred.filter((x) => !bought.has(x.productId)).map((x) => x.productName);
         card.lostSales = { without: draft.lostSalesWithoutOrder, with: draft.lostSalesWithOrder };
       }
     }

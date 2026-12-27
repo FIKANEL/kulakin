@@ -13,6 +13,7 @@ export type NotaItem = {
   packSize: number;
   unitCost: number;
   minOrder: number;
+  leadTimeDays: number;
 };
 
 export const itemKey = (i: { productId: number; supplierId: number }) => `${i.productId}:${i.supplierId}`;
@@ -32,9 +33,9 @@ export function notaProblem(items: NotaItem[], qty: Record<string, number>): str
 }
 
 function groupBySupplier(items: NotaItem[]) {
-  const map = new Map<number, { supplierId: number; supplierName: string; minOrder: number; items: NotaItem[] }>();
+  const map = new Map<number, { supplierId: number; supplierName: string; minOrder: number; leadTimeDays: number; items: NotaItem[] }>();
   for (const i of items) {
-    if (!map.has(i.supplierId)) map.set(i.supplierId, { supplierId: i.supplierId, supplierName: i.supplierName, minOrder: i.minOrder, items: [] });
+    if (!map.has(i.supplierId)) map.set(i.supplierId, { supplierId: i.supplierId, supplierName: i.supplierName, minOrder: i.minOrder, leadTimeDays: i.leadTimeDays, items: [] });
     map.get(i.supplierId)!.items.push(i);
   }
   return [...map.values()];
@@ -83,7 +84,7 @@ export function NotaTable({
                 <span className="font-bold">{g.supplierName}</span>
                 <span className="text-sm text-ink-muted">
                   {" "}
-                  {rupiah(subtotal)}, minimum {rupiah(g.minOrder)}
+                  {rupiah(subtotal)}, minimum {rupiah(g.minOrder)}, sampai {g.leadTimeDays} hari lagi
                 </span>
               </td>
             </tr>

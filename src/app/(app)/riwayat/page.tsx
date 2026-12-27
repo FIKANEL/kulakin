@@ -105,7 +105,7 @@ export default async function HistoryPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Audit log" hint="Siapa melakukan apa, terbaru di atas." />
+          <CardHeader title="Catatan kejadian" hint="Siapa melakukan apa, terbaru di atas." />
           <ul className="divide-y divide-line">
             {audit.map((a) => (
               <li key={a.id} className="px-4 py-2.5 text-[15px]">

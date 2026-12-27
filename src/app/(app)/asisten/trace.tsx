@@ -8,7 +8,6 @@ import { Badge, Card, type Tone } from "@/components/ui";
 
 export const TOOL_LABEL: Record<string, string> = {
   set_plan: "Menyusun rencana",
-  update_plan: "Mencentang rencana",
   get_inventory: "Membaca stok",
   get_sales_summary: "Membaca penjualan",
   get_supplier_prices: "Membandingkan harga supplier",
@@ -28,7 +27,9 @@ const STATE: Record<ToolEntry["state"], [Tone, string]> = {
   approved: ["ok", "diizinkan"],
 };
 
-export function TracePanel({ trace, running }: { trace: TraceEntry[]; running: boolean }) {
+export function TracePanel({ trace: all, running }: { trace: TraceEntry[]; running: boolean }) {
+  // Ticking the checklist is already visible in the plan itself, so those calls are left out here.
+  const trace = all.filter((t) => t.type !== "tool" || t.name !== "update_plan");
   const turns: TraceEntry[] = trace.filter((t) => t.type === "thought");
   const tools = trace.filter((t) => t.type === "tool");
   const seconds = turns.reduce((sum, t) => sum + (t.type === "thought" ? (t.durationMs ?? 0) : 0), 0) / 1000;
@@ -42,7 +43,7 @@ export function TracePanel({ trace, running }: { trace: TraceEntry[]; running: b
       <div className="border-b border-line px-4 py-3">
         <h2 className="font-bold">Jejak agen</h2>
         <p className="mt-0.5 text-sm text-ink-muted tabular-nums">
-          {turns.length} giliran model, {tools.length} pemanggilan tool, {angka(seconds)} detik berpikir. Ketuk baris untuk melihat input dan output.
+          Yang dibaca dan dihitung agen: {tools.length} langkah, {angka(seconds)} detik. Ketuk baris untuk melihat datanya.
         </p>
       </div>
       <ol ref={list} className="lg:max-h-[70vh] lg:overflow-y-auto">

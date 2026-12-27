@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { getInventory, type StockStatus } from "@/lib/store-data";
-import { angka, rupiah } from "@/lib/format";
+import { angka, daysText, rupiah } from "@/lib/format";
 import { Card, EmptyState, PageHeader, StockBadge, Table, th, td, tdNum } from "@/components/ui";
 
 export const metadata = { title: "Stok" };
@@ -73,7 +73,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
               </td>
               <td className={`${tdNum} hidden xl:table-cell`}>{angka(r.minStock)}</td>
               <td className={`${tdNum} hidden lg:table-cell`}>{angka(r.avgWeeklySales)}</td>
-              <td className={tdNum}>{r.daysOfCover === null ? "-" : `${angka(r.daysOfCover)} hari`}</td>
+              <td className={tdNum}>{daysText(r.daysOfCover)}</td>
               <td className={`${tdNum} hidden sm:table-cell`}>{rupiah(r.sellPrice)}</td>
               <td className={`${td} hidden sm:table-cell`}>
                 <StockBadge status={r.status} />

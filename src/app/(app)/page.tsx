@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { stockStatus, getInventory, getSalesSummary, getRecentPurchaseOrders, getExpensesSince } from "@/lib/store-data";
 import { lostSalesNext7Days } from "@/lib/purchase-planner";
-import { angka, rupiah, formatWib, todayWib } from "@/lib/format";
+import { angka, daysText, rupiah, formatWib, todayWib } from "@/lib/format";
 import { resetDemo } from "@/app/actions";
 import { Card, CardHeader, StockBadge, Table, th, td, tdNum, Badge, EmptyState, primaryButton, secondaryButton } from "@/components/ui";
 
@@ -43,7 +43,7 @@ export default async function SummaryPage() {
           <h1 className="text-[15px] text-ink-muted">Kalau minggu ini tidak kulakan, penjualan yang hilang karena stok kosong kira-kira</h1>
           <p className="mt-1 text-4xl font-extrabold tabular-nums sm:text-5xl">{rupiah(lost)}</p>
           <p className="mt-2 max-w-xl text-[15px] text-ink-muted">
-            Dihitung dari rata-rata penjualan 4 minggu dikurangi stok dan pesanan yang sedang dikirim. {critical.length} barang habis dalam 3 hari
+            Nilai omzet, belum dikurangi modal. Dihitung dari rata-rata penjualan 4 minggu dikurangi stok dan pesanan yang sedang dikirim. {critical.length} barang habis dalam 3 hari
             {critical[0] ? `, paling cepat ${critical[0].name}` : ""}.
           </p>
         </div>
@@ -55,7 +55,7 @@ export default async function SummaryPage() {
       <dl className="grid grid-cols-1 border-b border-line sm:grid-cols-3 sm:divide-x sm:divide-line">
         <Fact label="Omzet 7 hari terakhir" value={thisWeek ? rupiah(thisWeek.revenue) : "-"} note={change === null ? "" : change === 0 ? "sama dengan minggu sebelumnya" : `${change > 0 ? "naik" : "turun"} ${Math.abs(change)}% dari minggu sebelumnya`} />
         <Fact label="Nilai jual barang lambat" value={rupiah(slowValue)} note={`${slow.length} barang dengan stok lebih dari 6 minggu`} />
-        <Fact label="Kulakan bulan ini" value={rupiah(spentThisMonth)} note="pesanan yang sudah terkirim" />
+        <Fact label="Kulakan lewat Kulakin bulan ini" value={rupiah(spentThisMonth)} note="belanja di luar aplikasi tidak tercatat" />
       </dl>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
@@ -83,7 +83,7 @@ export default async function SummaryPage() {
                     {r.incomingQty > 0 && <span className="block text-sm text-ink-muted">+{angka(r.incomingQty)} dipesan</span>}
                   </td>
                   <td className={`${tdNum} hidden xl:table-cell`}>{angka(r.avgWeeklySales)}</td>
-                  <td className={`${tdNum} ${r.need === "menipis" ? "" : "font-bold text-danger"}`}>{r.daysWithIncoming === null ? "-" : `${angka(r.daysWithIncoming)} hari`}</td>
+                  <td className={`${tdNum} ${r.need === "menipis" ? "" : "font-bold text-danger"}`}>{daysText(r.daysWithIncoming)}</td>
                   <td className={`${td} hidden sm:table-cell`}>
                     <StockBadge status={r.need} />
                   </td>

@@ -13,7 +13,7 @@ import { TracePanel, TOOL_LABEL } from "./trace";
 
 const EXAMPLES = [
   "Siapkan belanja stok minggu ini, budget Rp 1.500.000.",
-  "Budget saya cuma Rp 400.000, apa yang paling penting dibeli dulu?",
+  "Uang saya cuma Rp 1.000.000. Rokok jangan dibeli dulu.",
   "Barang apa yang lambat laku dan sebaiknya tidak dibeli dulu?",
 ];
 
@@ -168,7 +168,7 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
         <Card>
           <div className="flex items-start justify-between gap-3 px-4 pt-3">
             <p className="min-w-0 text-lg leading-snug font-bold wrap-anywhere">{state.run.goal}</p>
-            <RunStatusBadge status={state.run.status} />
+            <RunStatusBadge status={state.run.status} failedOrders={state.orders.some((o) => o.status === "failed")} />
           </div>
           <Plan plan={state.run.plan} running={status === "running"} failed={status === "failed"} />
         </Card>
@@ -270,7 +270,8 @@ const RUN_STATUS: Record<string, [Tone, string]> = {
   failed: ["danger", "Berhenti"],
 };
 
-function RunStatusBadge({ status }: { status: string }) {
+function RunStatusBadge({ status, failedOrders }: { status: string; failedOrders?: boolean }) {
+  if (status === "completed" && failedOrders) return <Badge tone="danger">Selesai, ada yang gagal</Badge>;
   const [tone, label] = RUN_STATUS[status] ?? ["neutral", status];
   return <Badge tone={tone}>{label}</Badge>;
 }
@@ -350,6 +351,12 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
         )}
       </div>
 
+      {card.deferred && card.deferred.length > 0 && !edited && (
+        <p className="px-3 pb-3 text-[15px] sm:px-4">
+          Belum kebagian budget: {card.deferred.slice(0, 3).join(", ")}
+          {card.deferred.length > 3 && ` dan ${card.deferred.length - 3} barang lain`}.
+        </p>
+      )}
       {items.length > 0 && <NotaTable items={items} qty={qty} disabled={sending} onChange={(k, v) => {
         setError(null);
         setQty({ ...qty, [k]: v });

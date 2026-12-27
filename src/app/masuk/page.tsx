@@ -5,8 +5,8 @@ import { NotaTable, itemKey, type NotaItem } from "@/components/nota";
 import { primaryButton } from "@/components/ui";
 
 const SAMPLE: NotaItem[] = [
-  { productId: 1, productName: "Beras Premium 5 kg", unit: "karung", supplierId: 1, supplierName: "Toko Grosir Makmur Jaya", qty: 6, packSize: 1, unitCost: 67500, minOrder: 500000 },
-  { productId: 2, productName: "Minyak Goreng 2 L", unit: "pouch", supplierId: 1, supplierName: "Toko Grosir Makmur Jaya", qty: 12, packSize: 6, unitCost: 32100, minOrder: 500000 },
+  { productId: 1, productName: "Beras Premium 5 kg", unit: "karung", supplierId: 1, supplierName: "Toko Grosir Makmur Jaya", qty: 6, packSize: 1, unitCost: 70650, minOrder: 500000, leadTimeDays: 2 },
+  { productId: 2, productName: "Minyak Goreng 2 L", unit: "pouch", supplierId: 1, supplierName: "Toko Grosir Makmur Jaya", qty: 12, packSize: 6, unitCost: 33950, minOrder: 500000, leadTimeDays: 2 },
 ];
 
 export default async function LoginPage() {
@@ -17,7 +17,7 @@ export default async function LoginPage() {
         <p className="text-5xl font-extrabold text-accent-strong">Kulakin</p>
         <h1 className="mt-4 text-2xl leading-snug font-bold">Tulis budget kulakan minggu ini. Notanya disusunkan, Anda yang memutuskan.</h1>
         <p className="mt-3 text-ink-muted">
-          Kulakin membaca stok, penjualan, dan harga supplier, lalu menghitung pesanan yang pas dengan uang yang ada. Pesanan baru dikirim setelah Anda setujui.
+          Untuk pemilik toko kelontong yang kulakan tiap minggu dengan uang terbatas. Kulakin membaca catatan stok, penjualan, dan harga supplier, lalu menghitung pesanan yang pas.
         </p>
         <form action={loginDemo} className="mt-6">
           <button className={`${primaryButton} w-full sm:w-auto sm:px-8`}>Masuk ke toko demo</button>

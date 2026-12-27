@@ -10,6 +10,11 @@ export function angka(n: number, digits = 1): string {
   return n.toLocaleString("id-ID", { maximumFractionDigits: digits });
 }
 
+// Stock that lasts very long: one sale more or less would swing the number, so no false precision.
+export function daysText(days: number | null): string {
+  return days === null ? "-" : days > 90 ? "> 90 hari" : `${angka(days)} hari`;
+}
+
 // Today's date in WIB as YYYY-MM-DD.
 export function todayWib(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
