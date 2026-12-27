@@ -35,9 +35,10 @@ export function reportIsSafe(
   // Refused or failed: the page explains that itself, in words written by code.
   if (ctx.refused || ctx.facts.some((f) => f.status !== "sent")) return false;
   const sent = ctx.facts.length > 0;
+  if (/menunggu (persetujuan|keputusan|izin)/i.test(text)) return false; // a finished task has nothing left to approve
   if (amountsIn(text).some((n) => !ctx.knownNumbers.has(n))) return false;
   if (sent && ctx.otherSuppliers.some((name) => text.toLowerCase().includes(name.toLowerCase()))) return false;
-  if (sent) return !new RegExp(`${NEGATED}(terkirim|dikirim|diproses)|menunggu (persetujuan|keputusan|izin)|tidak ada pesanan`, "i").test(text);
+  if (sent) return !new RegExp(`${NEGATED}(terkirim|dikirim|diproses)|tidak ada pesanan`, "i").test(text);
 
   // Nothing was ordered in this task: no sentence may say otherwise.
   return !text.split(/[\n.!;]+/).some((sentence) => {

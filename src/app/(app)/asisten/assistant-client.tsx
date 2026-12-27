@@ -44,7 +44,7 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
   const router = useRouter();
   const [state, setState] = useState<RunState | null>(initial);
   // The agent asked for the budget: put the request back in the box, so the owner only adds the number.
-  const unanswered = !!state && state.run.status === "completed" && state.approvals.length === 0 && /budget[^.]*\?/i.test(state.run.finalMessage ?? "") && ownerBudget(state.run.goal) === null;
+  const unanswered = !!state && state.run.status === "completed" && (state.needsBudget || (state.approvals.length === 0 && /budget[^.]*\?/i.test(state.run.finalMessage ?? "") && ownerBudget(state.run.goal) === null));
   const [typed, setGoal] = useState<string | null>(initialGoal || null);
   const goal = typed ?? (unanswered ? state.run.goal : "");
   const [busy, setBusy] = useState(false);
@@ -245,6 +245,8 @@ function OrderFacts({ state }: { state: RunState }) {
     return (
       <p className="border-b border-line px-4 py-3 last:border-b-0">
         <b>Tidak ada pesanan yang dikirim.</b> {refused && (state.run.errorMessage ? `Anda menolak notanya, tetapi nota perbaikan belum sempat disusun: ${state.run.errorMessage}` : approvals.length > 1 ? "Nota perbaikannya juga Anda tolak. Satu tugas hanya punya satu nota perbaikan, jadi beri tugas baru kalau masih mau diubah." : "Anda menolaknya, jadi tidak ada uang yang keluar. Kalau mau, beri tugas baru dengan permintaan yang berbeda.")}
+        {state.needsBudget && "Budgetnya belum jelas. Tulis lagi permintaannya dengan satu angka, misalnya: belanja stok, budget Rp 1.000.000. "}
+        {!refused && !messaged && !state.needsBudget && !state.run.finalMessage && "Penjelasan agen tidak ditampilkan karena tidak cocok dengan catatan toko. Coba tulis ulang permintaannya. "}
         {messaged && "Pesan WhatsApp (simulasi) sudah tercatat di Riwayat."}
       </p>
     );

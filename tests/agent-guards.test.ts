@@ -121,6 +121,12 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
     }
   });
 
+  it("two amounts in the request: nothing is ordered and the page asks for one budget", async () => {
+    const run = await play([draft(1_000_000), () => ({ text: 'Mohon tulis ulang, contoh: "Siapkan belanja stok, budget Rp 1.000.000".' })], "Uang saya 5 juta, tapi untuk belanja cukup 1 juta saja");
+    expect(await requests()).toHaveLength(0);
+    expect(await getRunState(run.id, ids.storeId)).toMatchObject({ needsBudget: true, run: { status: "completed", finalMessage: expect.stringContaining("tulis ulang") } });
+  });
+
   it("after the improved order is approved, the agent cannot start asking for more", async () => {
     const improved = (m: Parameters<typeof submitDraft>[0]) => {
       const c = submitDraft(m);
@@ -360,6 +366,7 @@ describe("reportIsSafe: the model's closing text against the order records", () 
 
   it("true sentences about a WhatsApp message or an earlier order stay", () => {
     expect(check("Rekap stok sudah dikirim ke WhatsApp Anda.", [], { messageSent: true })).toBe(true);
+    expect(check("Pesan WhatsApp telah diajukan dan menunggu persetujuan Anda.", [], { messageSent: true })).toBe(false);
     expect(check("Mi instan sudah dipesan 40 bungkus.", [], { earlierOrders: true })).toBe(true);
   });
 });

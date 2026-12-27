@@ -6,6 +6,7 @@
 import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
+import { amountsIn } from "@/lib/budget";
 import { limitFromEnv } from "@/lib/env";
 import { getProvider, LlmError, type ChatMessage, type ToolCall } from "@/lib/llm";
 import { getTool, sameItems, toolSpecs, type OrderItem, type ToolContext } from "./tools";
@@ -299,7 +300,7 @@ async function endRun(run: typeof s.agentRuns.$inferSelect, text: string | null,
     const steps = await db.select({ payload: s.agentSteps.payload, kind: s.agentSteps.kind }).from(s.agentSteps).where(eq(s.agentSteps.runId, run.id));
     const [earlier] = await db.select({ id: s.purchaseOrders.id }).from(s.purchaseOrders).where(and(eq(s.purchaseOrders.storeId, run.storeId), eq(s.purchaseOrders.status, "sent"))).limit(1);
     const suppliers = await db.select({ name: s.suppliers.name }).from(s.suppliers).where(eq(s.suppliers.storeId, run.storeId));
-    const knownNumbers = numbersIn([run.goal, facts, facts.reduce((sum, f) => sum + f.total, 0), steps.filter((st) => st.kind === "tool_result").map((st) => st.payload)]);
+    const knownNumbers = numbersIn([run.goal, amountsIn(run.goal), facts, facts.reduce((sum, f) => sum + f.total, 0), steps.filter((st) => st.kind === "tool_result").map((st) => st.payload)]);
     const safe = reportIsSafe(text, {
       facts,
       refused: requests.some((r) => r.status === "rejected") && facts.length === 0,

@@ -2,7 +2,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
-import { pricePoItems, getTool, lastDraft, budgetOf, sameItems } from "./tools";
+import { NO_BUDGET, pricePoItems, getTool, lastDraft, budgetOf, sameItems } from "./tools";
 import { getOrderFacts } from "./report";
 
 export type TraceEntry =
@@ -152,6 +152,8 @@ export async function getRunState(runId: number, storeId: number) {
     trace,
     approvals,
     orders: await getOrderFacts(runId),
+    // The agent tried to plan an order but the owner's sentence has no clear budget: the page asks for it.
+    needsBudget: requests.length === 0 && steps.some((x) => x.kind === "tool_result" && (x.payload as { output?: { error?: string } }).output?.error === NO_BUDGET),
   };
 }
 
