@@ -1,6 +1,5 @@
 "use client";
-// Navigation: vertical sidebar on desktop, horizontal scrollable bar on phones.
-import { useEffect, useRef } from "react";
+// Navigation: vertical sidebar on desktop, two rows of three on phones so every page is always visible.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChartColumn, History, House, NotebookPen, Package, Truck, type LucideIcon } from "lucide-react";
@@ -17,12 +16,6 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
 export function Sidebar({ storeName, userName, logout }: { storeName: string; userName: string; logout: () => Promise<void> }) {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  const bar = useRef<HTMLElement>(null);
-
-  // On phones the bar is wider than the screen: keep the current page's tab in view.
-  useEffect(() => {
-    bar.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [pathname]);
 
   return (
     <>
@@ -60,13 +53,13 @@ export function Sidebar({ storeName, userName, logout }: { storeName: string; us
             <button className="-my-2 min-h-10 text-sm font-medium underline underline-offset-2 focus-visible:outline-white">Keluar</button>
           </form>
         </div>
-        <nav ref={bar} className="no-scrollbar flex gap-1 overflow-x-auto px-2 pb-2" aria-label="Menu utama">
+        <nav className="grid grid-cols-3 gap-1 px-2 pb-2" aria-label="Menu utama">
           {NAV.map(({ href, label }) => (
             <Link
               key={href}
               href={href}
               aria-current={isActive(href) ? "page" : undefined}
-              className={`flex min-h-10 shrink-0 items-center rounded px-3 text-[15px] -outline-offset-4 ${isActive(href) ? "bg-white font-bold text-accent-strong" : "text-white focus-visible:outline-white"}`}
+              className={`flex min-h-10 items-center justify-center rounded px-2 text-[15px] -outline-offset-4 ${isActive(href) ? "bg-white font-bold text-accent-strong" : "text-white focus-visible:outline-white"}`}
             >
               {label}
             </Link>
