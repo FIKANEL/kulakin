@@ -4,24 +4,39 @@ import { ownerBudget } from "@/lib/budget";
 describe("ownerBudget", () => {
   it.each([
     ["Siapkan belanja stok minggu ini, budget Rp 1.500.000.", 1_500_000],
-    ["Budget saya cuma Rp 400.000, apa yang paling penting dibeli dulu?", 400_000],
+    ["Uang saya cuma Rp 1.000.000. Rokok jangan dibeli dulu.", 1_000_000],
     ["belanja 1,5 juta", 1_500_000],
     ["budget 1.5jt", 1_500_000],
     ["modal 400rb", 400_000],
     ["budgetnya 500k", 500_000],
     ["budget sejuta", 1_000_000],
+    ["budget dua juta", 2_000_000],
+    ["budget satu setengah juta", 1_500_000],
+    ["budget lima ratus ribu", 500_000],
+    ["budget setengah juta", 500_000],
+    ["paling banyak 5 jutaan", 5_000_000],
     ["budget 750000", 750_000],
     ["Beli beras 5 kg 2 karung, budget 300 ribu", 300_000],
-    ["Beras maksimal Rp 70.000 per karung, budget Rp 1.000.000", null], // two limits: ask instead of guessing
-    ["Harga beras Rp 70.000, budget Rp 1.000.000", 1_000_000],
+    ["Stok untuk akhir tahun 2026, budget 1 juta", 1_000_000],
     ["budget Rp 0", 0],
     ["budget Rp -500.000", 0],
     ["budget Rp 900.000.000.000", 100_000_000],
-    ["Siapkan belanja stok minggu ini", null],
-    ["Beli air mineral 600 ml dan beras 5 kg", null],
-  ])("%s", (goal, expected) => expect(ownerBudget(goal)).toBe(expected));
-});
+  ])("reads: %s", (goal, expected) => expect(ownerBudget(goal)).toBe(expected));
 
-it("reads the example goals of the assistant page", () => {
-  expect(ownerBudget("Uang saya cuma Rp 1.000.000. Rokok jangan dibeli dulu.")).toBe(1_000_000);
+  // Unclear on purpose: guessing here once let the agent spend five times what the owner meant.
+  it.each([
+    "Siapkan belanja stok minggu ini",
+    "Beli air mineral 600 ml dan beras 5 kg",
+    "Uang saya 5 juta, tapi untuk belanja cukup 1 juta saja",
+    "Uang di laci Rp 3.000.000. Belanja stok Rp 1.000.000 saja.",
+    "Total penjualan kemarin 4 juta, belanjakan 1 juta saja",
+    "Budget 1 juta, jangan lebih dari 900 ribu",
+    "Modal toko 10 juta, minggu ini belanja 800 ribu",
+    "Omzet minggu lalu 5 juta. Siapkan belanja stok secukupnya.",
+    "Beras maksimal Rp 70.000 per karung, budget Rp 1.000.000",
+    "budget 2 juta setengah",
+    "budget 1-1,5 juta",
+    "budget dua belas juta",
+    "Persiapan akhir tahun 2026",
+  ])("asks: %s", (goal) => expect(ownerBudget(goal)).toBeNull());
 });

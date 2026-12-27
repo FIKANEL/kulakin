@@ -1,25 +1,38 @@
 // Reads the budget from the owner's own words, without the LLM.
 // Why: the budget limit must come from the owner. If it came from the model, a mistaken model could raise it.
+// Rule: exactly one clear amount, and it is about spending. Anything else gives null, and the agent has to ask.
 export const MAX_BUDGET = 100_000_000;
 
 const UNIT: Record<string, number> = { ribu: 1_000, rb: 1_000, k: 1_000, juta: 1_000_000, jt: 1_000_000 };
-// "Rp 1.500.000", "1,5 juta", "400rb", "Rp -5.000". A bare number needs "Rp" or at least 4 digits ("5 kg" is not money).
-const AMOUNT = /(-\s*)?(rp\.?\s*)?(-\s*)?(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)(?:\s*(ribu|rb|juta|jt|k)\b)?/gi;
-const KEYWORD = /(budget|anggaran|modal|dana|uang(nya)?|maksimal|maks|total)\W*(\w+\W+){0,3}$/i;
+const WORD: Record<string, number> = { satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10 };
 
-/** The owner's budget in Rupiah, or null when none is stated (or it is unclear which amount is the budget). */
+// "Rp 1.500.000", "1,5 juta", "400rb", "Rp -5.000". A bare number needs 5 digits, so "2026" and "600 ml" are not money.
+const AMOUNT = /(-\s*)?(rp\.?\s*)?(-\s*)?(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)(?:\s*(ribu|rb|juta|jt|k)(?:an)?\b)?/gi;
+const LEFTOVER = /\b(juta|ribu|ratus|puluh|belas|jt|rb|setengah)/i; // a number word we could not read
+const ABOUT_INCOME = /\b(omzet|omset|penjualan|pendapatan|pemasukan|untung|laba|laku|terjual|kemarin|(minggu|bulan|tahun) lalu)\b/i;
+
+/** The owner's budget in Rupiah, or null when it is missing or unclear. */
 export function ownerBudget(goal: string): number | null {
-  const text = goal.replace(/\bsejuta\b/gi, "1 juta").replace(/\bsetengah juta\b/gi, "500 ribu");
-  const found: { value: number; keyword: boolean }[] = [];
+  const text = goal
+    .toLowerCase()
+    .replace(/\bse(juta|ribu|puluh|ratus)/g, "satu $1")
+    .replace(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s+(setengah\s+)?(ratus\s+|puluh\s+)?(ribu|juta)/g, (_, w, half, tens, unit) => {
+      const n = (WORD[w] + (half ? 0.5 : 0)) * (tens?.startsWith("ratus") ? 100 : tens ? 10 : 1);
+      return `${String(n).replace(".", ",")} ${unit}`;
+    })
+    .replace(/(?<!\d\s*(juta|ribu)\s*)\bsetengah juta/g, "500 ribu");
+
+  const amounts = new Set<number>();
+  let rest = text;
   for (const m of text.matchAll(AMOUNT)) {
-    const [, minus1, rp, minus2, digits, unit] = m;
+    const [whole, minus1, rp, minus2, digits, unit] = m;
     const grouped = /^\d{1,3}([.,]\d{3})+$/.test(digits) && !unit;
     const n = grouped ? Number(digits.replace(/[.,]/g, "")) : Number(digits.replace(",", "."));
-    if (!rp && !unit && n < 1_000) continue;
-    const value = Math.round(n * (unit ? UNIT[unit.toLowerCase()] : 1)) * (minus1 || minus2 ? -1 : 1);
-    found.push({ value, keyword: KEYWORD.test(text.slice(0, m.index)) });
+    if (!rp && !unit && n < 10_000) continue;
+    amounts.add(Math.round(n * (unit ? UNIT[unit] : 1)) * (minus1 || minus2 ? -1 : 1));
+    rest = rest.replace(whole, " ");
   }
-  const named = found.filter((f) => f.keyword);
-  const pick = named.length === 1 ? named[0] : found.length === 1 ? found[0] : null;
-  return pick ? Math.min(Math.max(pick.value, 0), MAX_BUDGET) : null;
+  if (amounts.size !== 1 || LEFTOVER.test(rest) || /\d\s*(-|sampai|s\/d)\s*\d/.test(text)) return null;
+  if (ABOUT_INCOME.test(text)) return null;
+  return Math.min(Math.max([...amounts][0], 0), MAX_BUDGET);
 }
