@@ -1,11 +1,11 @@
 // POST: start a new agent run from a high-level goal. GET: list recent runs.
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { gt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { requireSession, badRequest } from "@/lib/api";
-import { createRun } from "@/lib/agent/runner";
+import { createRun, RunBusyError } from "@/lib/agent/runner";
 import { listRuns } from "@/lib/agent/state";
 
 // Protects the LLM quota on a public demo: per visitor, and for all visitors together.
@@ -25,15 +25,13 @@ export async function POST(req: Request) {
     .where(gt(s.agentRuns.createdAt, sql`now() - interval '1 hour'`));
   if (n >= RUNS_PER_HOUR || all >= RUNS_PER_HOUR_TOTAL) return badRequest("Batas pemakaian demo per jam sudah tercapai. Coba lagi beberapa menit lagi.", 429);
 
-  const busy = await db
-    .select({ id: s.agentRuns.id })
-    .from(s.agentRuns)
-    .where(and(eq(s.agentRuns.storeId, session.storeId), eq(s.agentRuns.status, "awaiting_approval")))
-    .limit(1);
-  if (busy.length) return badRequest("Masih ada aksi yang menunggu persetujuan. Putuskan dulu sebelum memberi tugas baru.", 409);
-
-  const run = await createRun({ storeId: session.storeId, userId: session.userId, goal: body.data.goal });
-  return NextResponse.json({ runId: run.id });
+  try {
+    const run = await createRun({ storeId: session.storeId, userId: session.userId, goal: body.data.goal });
+    return NextResponse.json({ runId: run.id });
+  } catch (e) {
+    if (e instanceof RunBusyError) return badRequest(e.message, 409);
+    throw e;
+  }
 }
 
 export async function GET() {

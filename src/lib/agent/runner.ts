@@ -3,28 +3,29 @@
 //  - the UI can show each step as soon as it happens.
 // All state lives in the database (agent_runs + agent_steps), so a run can stop at the approval gate
 // and resume later, even on a different server instance.
-import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getProvider, LlmError, type ChatMessage, type ToolCall } from "@/lib/llm";
 import { getTool, toolSpecs, type ToolContext } from "./tools";
 import { systemPrompt } from "./prompt";
+import { contradicts, getOrderFacts } from "./report";
 
 export const MAX_STEPS = Number(process.env.AGENT_MAX_STEPS ?? 12);
 export const MAX_TOKENS_PER_RUN = 250_000;
 const TOOL_TIMEOUT_MS = 15_000;
 
 async function addStep(runId: number, step: Omit<typeof s.agentSteps.$inferInsert, "runId" | "seq">) {
-  // seq = next number for this run; the unique index (run_id, seq) protects against races.
-  const [row] = await db
-    .insert(s.agentSteps)
-    .values({
-      ...step,
-      runId,
-      seq: sql`(select coalesce(max(seq), 0) + 1 from agent_steps where run_id = ${runId})`,
-    })
-    .returning();
-  return row;
+  // seq = next number for this run. Two writers can pick the same number; the unique index refuses one, which tries again.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const [row] = await db
+      .insert(s.agentSteps)
+      .values({ ...step, runId, seq: sql`(select coalesce(max(seq), 0) + 1 from agent_steps where run_id = ${runId})` })
+      .onConflictDoNothing({ target: [s.agentSteps.runId, s.agentSteps.seq] })
+      .returning();
+    if (row) return row;
+  }
+  throw new Error("Langkah agen gagal dicatat.");
 }
 
 // Rebuild the conversation for the LLM from the stored steps.
@@ -104,6 +105,13 @@ async function handleCall(run: typeof s.agentRuns.$inferSelect, call: ToolCall, 
   if (tool.risk === "WRITE") {
     // APPROVAL GATE: never execute. Store the request and stop the run.
     try {
+      // One question at a time: the owner decides on one order before the agent may ask for the next.
+      const [open] = await db
+        .select({ id: s.actionRequests.id })
+        .from(s.actionRequests)
+        .where(and(eq(s.actionRequests.runId, run.id), eq(s.actionRequests.status, "pending")))
+        .limit(1);
+      if (open) throw new Error("Masih ada permintaan yang menunggu keputusan pemilik. Ajukan lagi setelah itu.");
       const problem = await tool.check?.(ctx, parsed.data);
       if (problem) throw new Error(problem);
       const preview = await tool.preview!(ctx, parsed.data);
@@ -212,7 +220,11 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
       const refused = steps.some((st) => st.kind === "approval_decision" && (st.payload as { decision?: string }).decision === "reject");
       const [{ plan }] = await db.select({ plan: s.agentRuns.plan }).from(s.agentRuns).where(eq(s.agentRuns.id, runId));
       await db.update(s.agentRuns).set({ plan: settlePlan(plan, refused) }).where(eq(s.agentRuns.id, runId));
-      return finish(runId, { status: "completed", finalMessage: result.text ?? "" });
+      if (contradicts(result.text ?? "", await getOrderFacts(runId))) {
+        await addStep(runId, { kind: "error", payload: { message: "Penjelasan agen tidak ditampilkan karena tidak cocok dengan catatan pesanan." } });
+        return finish(runId, { status: "completed", finalMessage: null });
+      }
+      return finish(runId, { status: "completed", finalMessage: result.text ?? null });
     }
 
     // Automatic tools first, WRITE tools last, so the approval card sees up-to-date data.
@@ -221,8 +233,16 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
     for (const c of ordered) if ((await handleCall(run, c, ctx)) === "gated") gated = true;
     return finish(runId, { status: gated ? "awaiting_approval" : "running" });
   } catch (e) {
-    const msg = e instanceof LlmError || e instanceof Error ? e.message : String(e);
+    const msg = e instanceof LlmError ? e.message : "Terjadi gangguan di server. Coba beri tugas lagi.";
+    if (!(e instanceof LlmError)) console.error("[agent]", e);
     await addStep(runId, { kind: "error", payload: { message: msg } });
+    // The owner already decided, only the closing words are missing: the task is done and the order facts are shown.
+    const decided = await db
+      .select({ id: s.actionRequests.id })
+      .from(s.actionRequests)
+      .where(and(eq(s.actionRequests.runId, runId), ne(s.actionRequests.status, "pending")))
+      .limit(1);
+    if (e instanceof LlmError && decided.length) return finish(runId, { status: "completed", finalMessage: null });
     return finish(runId, { status: "failed", errorMessage: msg });
   }
 }
@@ -233,8 +253,28 @@ export function settlePlan(plan: s.PlanStep[], refused: boolean): s.PlanStep[] {
   return plan.map((st, i) => (st.status === "in_progress" ? { ...st, status: refused && i > lastDone ? "skipped" : "done" } : st));
 }
 
+export class RunBusyError extends Error {}
+
+const ABANDONED_AFTER = sql`now() - interval '2 minutes'`;
+
+// One task at a time per store: two tasks side by side would each plan the same shopping list.
 export async function createRun(input: { storeId: number; userId: number; goal: string }) {
-  const [run] = await db.insert(s.agentRuns).values({ ...input, status: "running" }).returning();
+  const run = await db.transaction(async (tx) => {
+    await tx.select({ id: s.stores.id }).from(s.stores).where(eq(s.stores.id, input.storeId)).for("update"); // two tabs wait for each other here
+    // A task whose page was closed no longer moves. Close it so it cannot block the store forever.
+    await tx
+      .update(s.agentRuns)
+      .set({ status: "failed", errorMessage: "Tugas berhenti karena halamannya ditutup.", lockedUntil: null })
+      .where(and(eq(s.agentRuns.storeId, input.storeId), eq(s.agentRuns.status, "running"), lt(s.agentRuns.updatedAt, ABANDONED_AFTER)));
+    const [open] = await tx
+      .select({ status: s.agentRuns.status })
+      .from(s.agentRuns)
+      .where(and(eq(s.agentRuns.storeId, input.storeId), inArray(s.agentRuns.status, ["running", "awaiting_approval"])))
+      .limit(1);
+    if (open) throw new RunBusyError(open.status === "running" ? "Agen masih mengerjakan tugas lain. Tunggu sampai selesai." : "Masih ada nota yang menunggu persetujuan. Putuskan dulu sebelum memberi tugas baru.");
+    const [row] = await tx.insert(s.agentRuns).values({ ...input, status: "running" }).returning();
+    return row;
+  });
   await addStep(run.id, { kind: "user_message", payload: { text: input.goal } });
   await db.insert(s.auditLog).values({ storeId: input.storeId, actor: `user:${input.userId}`, action: "agent_run_started", detail: { runId: run.id, goal: input.goal } });
   return run;

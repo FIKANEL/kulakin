@@ -176,7 +176,7 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
         }),
       ]),
     );
-    const run = await createRun({ ...ids, goal: "Cek harga supplier" });
+    const run = await createRun({ ...ids, goal: "Cek harga supplier, budget Rp 5.000.000" });
     const stopped = await driveRun(run.id, server.baseUrl);
     expect(stopped.status).toBe("awaiting_approval");
     expect(await count(s.purchaseOrders)).toBe(0);

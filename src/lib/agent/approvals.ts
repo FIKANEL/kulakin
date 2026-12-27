@@ -4,22 +4,16 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
-import { getTool } from "./tools";
+import { getTool, pricePoItems, sameItems, type OrderItem } from "./tools";
+import { rupiah } from "@/lib/format";
 import { addStep } from "./runner";
 
-type Item = { product_id: number; supplier_id: number; qty: number };
-
 export type Decision =
-  | { decision: "approve"; editedItems?: Item[]; note?: string }
+  | // shownTotal = the amount on the order form the owner clicked on
+  { decision: "approve"; editedItems?: OrderItem[]; note?: string; shownTotal?: number }
   | { decision: "reject"; note?: string };
 
 export type DecideResult = { ok: true; status: string } | { ok: false; error: string; alreadyDecided?: boolean };
-
-// Compared by value: PostgreSQL jsonb does not keep key order, so comparing JSON text would always say "changed".
-function quantitiesChanged(a: Item[], b: Item[]) {
-  const text = (items: Item[]) => items.filter((i) => i.qty > 0).map((i) => `${i.supplier_id}:${i.product_id}:${i.qty}`).sort().join();
-  return text(a) !== text(b);
-}
 
 export async function decideAction(requestId: number, userId: number, storeId: number, d: Decision, baseUrl: string): Promise<DecideResult> {
   const [req] = await db
@@ -32,20 +26,31 @@ export async function decideAction(requestId: number, userId: number, storeId: n
   const tool = getTool(req.r.toolName);
   if (!tool) return { ok: false, error: "Tool tidak dikenal." };
 
-  // Build the final arguments (owner may have edited quantities) and validate them again.
+  // Build the final arguments (owner may have edited quantities) and check them again.
+  const asked = (req.r.args as { items?: OrderItem[] }).items ?? [];
   let finalArgs = req.r.args as Record<string, unknown>;
-  if (d.decision === "approve" && d.editedItems) {
-    finalArgs = { ...finalArgs, items: d.editedItems };
-  }
+  let edited = false;
+  let total = req.r.impactRupiah;
   if (d.decision === "approve") {
+    if (d.editedItems) {
+      // The owner may change quantities, not smuggle in products the agent never proposed.
+      const known = new Set(asked.map((i) => `${i.supplier_id}:${i.product_id}`));
+      if (d.editedItems.some((i) => !known.has(`${i.supplier_id}:${i.product_id}`))) return { ok: false, error: "Ada barang yang tidak ada di nota ini." };
+      edited = !sameItems(d.editedItems, asked);
+      if (edited) finalArgs = { ...finalArgs, items: d.editedItems };
+    }
     const parsed = tool.schema.safeParse(finalArgs);
-    if (!parsed.success) return { ok: false, error: "Data yang diubah tidak valid." };
+    if (!parsed.success) return { ok: false, error: "Jumlah tidak valid. Paling banyak 10.000 per barang." };
     finalArgs = parsed.data as Record<string, unknown>;
-    // Same rules as before asking: an edited order below the supplier minimum stays pending so the owner can fix it.
+    // Same rules as before asking: an order that breaks them stays pending so the owner can fix it.
     const problem = await tool.check?.({ storeId, userId, runId: req.r.runId, baseUrl }, finalArgs as never);
     if (problem) return { ok: false, error: problem };
+    if (req.r.toolName === "submit_purchase_order") {
+      total = (await pricePoItems(storeId, (finalArgs as { items: OrderItem[] }).items)).total;
+      const shown = d.shownTotal ?? (edited ? total : req.r.impactRupiah);
+      if (shown !== total) return { ok: false, error: `Harga supplier berubah. Total sekarang ${rupiah(total)}, bukan ${rupiah(shown)}. Periksa lagi notanya sebelum menyetujui.` };
+    }
   }
-  const edited = d.decision === "approve" && !!d.editedItems && quantitiesChanged(d.editedItems, (req.r.args as { items?: Item[] }).items ?? []);
 
   // The atomic claim. Only one request can move it out of "pending".
   const [claimed] = await db
@@ -56,6 +61,7 @@ export async function decideAction(requestId: number, userId: number, storeId: n
       decidedAt: new Date(),
       decisionNote: d.note ?? null,
       finalArgs,
+      impactRupiah: total, // what was really approved, so the history shows the edited amount
     })
     .where(and(eq(s.actionRequests.id, requestId), eq(s.actionRequests.status, "pending")))
     .returning();
@@ -92,10 +98,11 @@ export async function decideAction(requestId: number, userId: number, storeId: n
     } catch (e) {
       output = { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
-    const ok = (output as { ok?: boolean }).ok !== false;
+    const out = output as { ok?: boolean; totalSent?: number };
+    const status = out.ok !== false ? "executed" : out.totalSent ? "partial" : "failed";
     await db
       .update(s.actionRequests)
-      .set({ status: ok ? "executed" : "failed", result: output })
+      .set({ status, result: output })
       .where(eq(s.actionRequests.id, requestId));
   }
 

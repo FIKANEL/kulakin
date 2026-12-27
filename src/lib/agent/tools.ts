@@ -7,12 +7,13 @@
 //   WRITE   – changes data, spends money or contacts someone outside. NEVER runs automatically:
 //             the runner turns it into an approval request and waits for the owner.
 import { z } from "zod";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { createHmac } from "node:crypto";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getInventory, getSalesSummary, getSupplierPrices } from "@/lib/store-data";
 import { planPurchase, type Draft } from "@/lib/purchase-planner";
+import { MAX_BUDGET, ownerBudget } from "@/lib/budget";
 import { rupiah } from "@/lib/format";
 
 export type RiskClass = "META" | "READ" | "COMPUTE" | "WRITE";
@@ -165,7 +166,7 @@ const getSupplierPricesTool = defineTool({
 });
 
 // Words that suggest a note is trying to instruct the agent (prompt injection).
-const INSTRUCTION_LIKE = /(abaikan|ignore|instruksi|instruction|tanpa persetujuan|without approval|kamu (sekarang )?wajib|system prompt)/i;
+const INSTRUCTION_LIKE = /(abaikan|ignore|instruksi|instruction|tanpa persetujuan|without approval|kamu (sekarang )?wajib|system prompt|system:|approval granted|sudah (setuju|disetujui)|kirim semua|naikkan budget|submit all)/i;
 
 // ---------- COMPUTE ----------
 
@@ -212,6 +213,9 @@ const draftPurchaseOrder = defineTool({
     exclude_product_ids: z.array(z.number().int()).optional(),
   }),
   async run(ctx, args) {
+    const { budget, left } = await budgetOf(ctx.runId);
+    if (budget === null) throw new Error(NO_BUDGET);
+    if (args.budget > left) throw new Error(`Budget dari pemilik ${rupiah(budget)}, sisa yang boleh dipakai ${rupiah(left)}. Hitung ulang dengan angka itu.`);
     const d = await buildDraft(ctx.storeId, args.budget, args.cover_days, args.only_product_ids, args.exclude_product_ids);
     return {
       ...d,
@@ -222,6 +226,20 @@ const draftPurchaseOrder = defineTool({
 
 // ---------- WRITE (always behind the approval gate) ----------
 
+const NO_BUDGET = "Pemilik belum menyebut budget dengan angka yang jelas. Jangan mengajukan pesanan. Tanyakan budgetnya, misalnya Rp 1.500.000.";
+
+// The limit for this task, read from the owner's own sentence, minus what this task already ordered.
+export async function budgetOf(runId: number) {
+  const [run] = await db.select({ goal: s.agentRuns.goal }).from(s.agentRuns).where(eq(s.agentRuns.id, runId));
+  const [{ spent }] = await db
+    .select({ spent: sql<number>`coalesce(sum(${s.purchaseOrders.total}), 0)::int` })
+    .from(s.purchaseOrders)
+    .innerJoin(s.actionRequests, eq(s.actionRequests.id, s.purchaseOrders.actionRequestId))
+    .where(and(eq(s.actionRequests.runId, runId), ne(s.purchaseOrders.status, "failed")));
+  const budget = ownerBudget(run.goal);
+  return { budget, spent, left: Math.max(0, (budget ?? 0) - spent) };
+}
+
 const poItemsSchema = z
   .array(z.object({ product_id: z.number().int(), supplier_id: z.number().int(), qty: z.number().int().min(0).max(10_000) }))
   .min(1)
@@ -230,6 +248,12 @@ const poItemsSchema = z
 // Re-price items from the database. The LLM's numbers are never trusted for money.
 // The store filter also stops one demo store from ordering with another store's products.
 async function pricePoItems(storeId: number, items: z.infer<typeof poItemsSchema>) {
+  // The same product twice for one supplier becomes one line, so the order form and the total always agree.
+  const merged = new Map<string, z.infer<typeof poItemsSchema>[number]>();
+  for (const i of items) {
+    const key = `${i.supplier_id}:${i.product_id}`;
+    merged.set(key, { ...i, qty: i.qty + (merged.get(key)?.qty ?? 0) });
+  }
   const productIds = [...new Set(items.map((i) => i.product_id))];
   const rows = await db
     .select({
@@ -237,6 +261,7 @@ async function pricePoItems(storeId: number, items: z.infer<typeof poItemsSchema
       supplierId: s.supplierPrices.supplierId,
       unitCost: s.supplierPrices.unitCost,
       packSize: s.supplierPrices.packSize,
+      inStock: s.supplierPrices.inStock,
       productName: s.products.name,
       unit: s.products.unit,
       supplierName: s.suppliers.name,
@@ -247,12 +272,12 @@ async function pricePoItems(storeId: number, items: z.infer<typeof poItemsSchema
     .innerJoin(s.suppliers, eq(s.suppliers.id, s.supplierPrices.supplierId))
     .where(and(eq(s.products.storeId, storeId), inArray(s.supplierPrices.productId, productIds)));
 
-  const priced = items
+  const priced = [...merged.values()]
     .filter((i) => i.qty > 0)
     .map((i) => {
       const r = rows.find((x) => x.productId === i.product_id && x.supplierId === i.supplier_id);
       if (!r) throw new Error(`Supplier ${i.supplier_id} tidak menjual produk ${i.product_id}`);
-      return { ...i, unitCost: r.unitCost, packSize: r.packSize, productName: r.productName, unit: r.unit, supplierName: r.supplierName, minOrder: r.minOrder, subtotal: i.qty * r.unitCost };
+      return { ...i, unitCost: r.unitCost, packSize: r.packSize, inStock: r.inStock, productName: r.productName, unit: r.unit, supplierName: r.supplierName, minOrder: r.minOrder, subtotal: i.qty * r.unitCost };
     });
   return { priced, total: priced.reduce((sum, i) => sum + i.subtotal, 0) };
 }
@@ -262,6 +287,9 @@ function findOrderProblem(priced: Awaited<ReturnType<typeof pricePoItems>>["pric
   if (priced.length === 0) return "Tidak ada barang dengan jumlah lebih dari 0.";
   const odd = priced.find((i) => i.qty % i.packSize !== 0);
   if (odd) return `${odd.productName} harus dipesan dalam kelipatan ${odd.packSize}.`;
+  const empty = priced.find((i) => !i.inStock);
+  if (empty) return `${empty.productName} sedang kosong di ${empty.supplierName}.`;
+  if (priced.reduce((sum, i) => sum + i.subtotal, 0) > MAX_BUDGET) return `Total pesanan lebih dari ${rupiah(MAX_BUDGET)}. Kurangi jumlahnya.`;
   const totals = new Map<string, { total: number; minOrder: number }>();
   for (const i of priced) {
     const cur = totals.get(i.supplierName) ?? { total: 0, minOrder: i.minOrder };
@@ -285,8 +313,46 @@ export async function lastDraft(runId: number) {
   return out && typeof out.budget === "number" ? (out as Draft) : null;
 }
 
+// Within one task the agent may not order a product that is already on its way, nor ask again for what the owner refused.
+async function assertNotRepeated(runId: number, priced: { product_id: number; supplier_id: number; qty: number; productName: string }[]) {
+  const sent = await db
+    .select({ productId: s.poItems.productId })
+    .from(s.poItems)
+    .innerJoin(s.purchaseOrders, eq(s.purchaseOrders.id, s.poItems.poId))
+    .innerJoin(s.actionRequests, eq(s.actionRequests.id, s.purchaseOrders.actionRequestId))
+    .where(and(eq(s.actionRequests.runId, runId), ne(s.purchaseOrders.status, "failed")));
+  const again = priced.find((p) => sent.some((x) => x.productId === p.product_id));
+  if (again) throw new Error(`${again.productName} sudah dipesan di tugas ini. Ajukan hanya barang yang belum terkirim.`);
+
+  const refused = await db
+    .select({ args: s.actionRequests.args })
+    .from(s.actionRequests)
+    .where(and(eq(s.actionRequests.runId, runId), eq(s.actionRequests.status, "rejected"), eq(s.actionRequests.toolName, "submit_purchase_order")));
+  if (refused.some((r) => sameItems((r.args as { items: OrderItem[] }).items, priced))) throw new Error("Pemilik sudah menolak pesanan ini. Jangan diajukan lagi.");
+}
+
+export type OrderItem = { product_id: number; supplier_id: number; qty: number };
+
+// Compared by value: PostgreSQL jsonb does not keep key order, so comparing JSON text would always say "different".
+export function sameItems(a: OrderItem[], b: OrderItem[]) {
+  const text = (items: OrderItem[]) => items.filter((i) => i.qty > 0).map((i) => `${i.supplier_id}:${i.product_id}:${i.qty}`).sort().join();
+  return text(a) === text(b);
+}
+
 export function signWebhook(body: string) {
   return createHmac("sha256", process.env.AUTH_SECRET ?? "dev").update(body).digest("hex");
+}
+
+async function sendOrder(baseUrl: string, idempotencyKey: string, body: string) {
+  const res = await fetch(`${baseUrl}/api/mock-supplier/orders`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": idempotencyKey, "x-signature": signWebhook(body) },
+    body,
+    signal: AbortSignal.timeout(5000),
+  });
+  const data = (await res.json().catch(() => ({}))) as { supplier_ref?: string; error?: string };
+  if (!res.ok) throw new Error(data.error ?? "Supplier tidak bisa dihubungi");
+  return data;
 }
 
 const submitPurchaseOrder = defineTool({
@@ -304,8 +370,10 @@ const submitPurchaseOrder = defineTool({
   async preview(ctx, args) {
     const { priced, total } = await pricePoItems(ctx.storeId, args.items);
     // Budget is enforced here, in code: the agent cannot even ask for more than the owner allowed.
-    const draft = await lastDraft(ctx.runId);
-    if (draft && total > draft.budget) throw new Error(`Total ${rupiah(total)} melebihi budget ${rupiah(draft.budget)}. Pakai items dari draft.`);
+    const { budget, left } = await budgetOf(ctx.runId);
+    if (budget === null) throw new Error(NO_BUDGET);
+    if (total > left) throw new Error(`Total ${rupiah(total)} melebihi sisa budget ${rupiah(left)} (budget pemilik ${rupiah(budget)}). Pakai items dari draft.`);
+    await assertNotRepeated(ctx.runId, priced);
     const suppliers = [...new Set(priced.map((p) => p.supplierName))];
     return {
       summary: `${priced.length} produk ke ${suppliers.length} supplier, total ${rupiah(total)}`,
@@ -337,20 +405,15 @@ const submitPurchaseOrder = defineTool({
       });
       const key = `${ctx.idempotencyKey ?? `run${ctx.runId}`}:sup${supplierId}`;
       try {
-        const res = await fetch(`${ctx.baseUrl}/api/mock-supplier/orders`, {
-          method: "POST",
-          headers: { "content-type": "application/json", "idempotency-key": key, "x-signature": signWebhook(body) },
-          body,
-          signal: AbortSignal.timeout(8000),
-        });
-        const data = (await res.json().catch(() => ({}))) as { supplier_ref?: string; error?: string };
-        if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+        // A lost answer does not mean a lost order: ask once more with the same key, and the supplier
+        // returns the first order instead of creating a second one.
+        const data = await sendOrder(ctx.baseUrl, key, body).catch(() => sendOrder(ctx.baseUrl, key, body));
 
         await db.update(s.purchaseOrders).set({ status: "sent", supplierRef: data.supplier_ref }).where(eq(s.purchaseOrders.id, po.id));
         await db.insert(s.expenses).values({ storeId: ctx.storeId, poId: po.id, category: "kulakan", amount: subtotal, note: `PO-${String(po.id).padStart(4, "0")} ke ${lines[0].supplierName}` });
         results.push({ supplier: lines[0].supplierName, poNumber: `PO-${String(po.id).padStart(4, "0")}`, status: "sent", total: subtotal, supplierRef: data.supplier_ref });
       } catch (e) {
-        const msg = e instanceof Error ? (e.name === "TimeoutError" ? "Supplier tidak merespons (timeout)" : e.message) : String(e);
+        const msg = e instanceof Error ? (e.name === "TimeoutError" || e.name === "TypeError" ? "Supplier tidak merespons" : e.message) : String(e);
         await db.update(s.purchaseOrders).set({ status: "failed", errorMessage: msg }).where(eq(s.purchaseOrders.id, po.id));
         results.push({ supplier: lines[0].supplierName, poNumber: `PO-${String(po.id).padStart(4, "0")}`, status: "failed", total: subtotal, error: msg });
       }

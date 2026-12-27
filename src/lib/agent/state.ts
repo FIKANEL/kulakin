@@ -2,7 +2,8 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
-import { pricePoItems, getTool, lastDraft } from "./tools";
+import { pricePoItems, getTool, lastDraft, budgetOf, sameItems } from "./tools";
+import { getOrderFacts } from "./report";
 
 export type TraceEntry =
   | { type: "goal"; seq: number; text: string; at: string }
@@ -42,6 +43,7 @@ export type ApprovalCard = {
     minOrder: number;
   }[];
   budget?: number;
+  alreadySpent?: number; // sent earlier in the same task
   // Estimated sales lost to empty shelves in the next 7 days, without and with this order.
   lostSales?: { without: number; with: number };
   message?: string;
@@ -118,9 +120,12 @@ export async function getRunState(runId: number, storeId: number) {
         subtotal: i.subtotal,
         minOrder: i.minOrder,
       }));
+      const { budget, spent } = await budgetOf(runId);
+      if (budget !== null) card.budget = budget;
+      if (r.status === "pending") card.alreadySpent = spent;
+      // The estimate belongs to the draft; show it only when this order is that draft.
       const draft = await lastDraft(runId);
-      if (draft) {
-        card.budget = draft.budget;
+      if (draft && sameItems(draft.lines.map((l) => ({ product_id: l.productId, supplier_id: l.supplierId, qty: l.qty })), args.items)) {
         card.lostSales = { without: draft.lostSalesWithoutOrder, with: draft.lostSalesWithOrder };
       }
     }
@@ -141,6 +146,7 @@ export async function getRunState(runId: number, storeId: number) {
     },
     trace,
     approvals,
+    orders: await getOrderFacts(runId),
   };
 }
 

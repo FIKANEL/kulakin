@@ -163,7 +163,7 @@ export const actionRequests = pgTable(
     args: jsonb("args").notNull(),
     reason: text("reason").notNull(),
     impactRupiah: integer("impact_rupiah").notNull().default(0),
-    // pending | approved | rejected | executed | failed
+    // pending | approved | rejected | executed | partial (some suppliers failed) | failed
     status: text("status").notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
     decidedBy: integer("decided_by").references(() => users.id),
