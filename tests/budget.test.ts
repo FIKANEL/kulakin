@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownerBudget } from "@/lib/budget";
+import { limitInNote, ownerBudget } from "@/lib/budget";
 
 describe("ownerBudget", () => {
   it.each([
@@ -19,6 +19,10 @@ describe("ownerBudget", () => {
     ["budget 750000", 750_000],
     ["Beli beras 5 kg 2 karung, budget 300 ribu", 300_000],
     ["Stok untuk akhir tahun 2026, budget 1 juta", 1_000_000],
+    ["Belanja barang yang paling laku, budget Rp 1.500.000", 1_500_000],
+    ["Belanja sesuai penjualan minggu lalu, budget Rp 1.500.000", 1_500_000],
+    ["Belanja barang biar untung, budget 1,5 juta", 1_500_000],
+    ["Belanja stok, budget 1 juta. Hubungi saya di 081234567890", 1_000_000],
     ["budget Rp 0", 0],
     ["budget Rp -500.000", 0],
     ["budget Rp 900.000.000.000", 100_000_000],
@@ -41,5 +45,21 @@ describe("ownerBudget", () => {
     "Belanja 2 juta tapi rokok maksimal 300 ribu",
     "budget antara 1 juta sampai 2 juta",
     "Persiapan akhir tahun 2026",
+    "Belanja stok, hubungi saya di 081234567890",
+    "Belanja stok, saya masih punya utang Rp 2.000.000",
+    "Uang kas Rp 5.000.000, pakai 20% saja",
+    "Sisakan 1.500.000 dari kas",
   ])("asks: %s", (goal) => expect(ownerBudget(goal)).toBeNull());
+});
+
+describe("limitInNote: a refusal note can lower the budget", () => {
+  it.each([
+    ["Terlalu mahal, paling Rp 1.000.000", 1_000_000],
+    ["jangan lebih dari 1 juta, kemarin kebanyakan", 1_000_000],
+    ["maksimal 1 juta, minyak 35.000 kemahalan", 1_000_000],
+    ["kurangi Rp 200.000", null],
+    ["minyak Rp 35.000 kemahalan, ganti yang lain", null],
+    ["kopi maksimal 50 ribu", null],
+    ["Minyak goreng cukup 6", null],
+  ])("%s", (note, expected) => expect(limitInNote(note)).toBe(expected));
 });

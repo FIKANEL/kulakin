@@ -9,12 +9,16 @@ const WORD: Record<string, number> = { satu: 1, dua: 2, tiga: 3, empat: 4, lima:
 // "Rp 1.500.000", "1,5 juta", "400rb", "Rp -5.000". A bare number needs 5 digits, so "2026" and "600 ml" are not money.
 const AMOUNT = /(-\s*)?(rp\.?\s*)?(-\s*)?(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)(?:\s*(ribu|rb|juta|jt|k)(?:an)?\b)?/gi;
 const LEFTOVER = /\b(juta|ribu|ratus|puluh|belas|jt|rb|setengah)/i; // a number word we could not read
-const ABOUT_INCOME = /\b(omzet|omset|penjualan|pendapatan|pemasukan|untung|laba|laku|terjual|kemarin|(minggu|bulan|tahun) lalu)\b/i;
+// Words that make a number something else than a shopping budget, unless "budget" (or similar) stands right before it.
+const NOT_BUDGET = /\b(omzet|omset|penjualan|pendapatan|pemasukan|untung|laba|kemarin|(minggu|bulan|tahun) lalu|h?utang|cicilan|tagihan|kas|laci|tabungan|saldo|gaji|harga(nya)?)\b/i;
+const SAYS_BUDGET = /\b(budget(nya)?|anggaran(nya)?|modal(nya)?|belanja(kan)?|maks(imal|imum)?)\s+(\S+\s+){0,2}$/;
+const NEEDS_MATH = /%|\bpersen\b|\bsisa(kan|in)?\b|\bseparuh\b|\bsetengahnya\b/i; // "keep 1.5 million of it": the owner has to say the result
 
-/** The owner's budget in Rupiah, or null when it is missing or unclear. */
-export function ownerBudget(goal: string): number | null {
-  const text = goal
+// Every amount of money in the text, with the words before it in the same clause.
+function readAmounts(source: string) {
+  const text = source
     .toLowerCase()
+    .replace(/\+?\b(62|0)8[\d\s-]{7,}/g, " ") // phone numbers
     .replace(/\bse(juta|ribu|puluh|ratus)/g, "satu $1")
     .replace(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s+(setengah\s+)?(ratus\s+|puluh\s+)?(ribu|juta)/g, (_, w, half, tens, unit) => {
       const n = (WORD[w] + (half ? 0.5 : 0)) * (tens?.startsWith("ratus") ? 100 : tens ? 10 : 1);
@@ -22,17 +26,37 @@ export function ownerBudget(goal: string): number | null {
     })
     .replace(/(?<!\d\s*(juta|ribu)\s*)\bsetengah juta/g, "500 ribu");
 
-  const amounts = new Set<number>();
+  const found: { amount: number; before: string }[] = [];
   let rest = text;
   for (const m of text.matchAll(AMOUNT)) {
     const [whole, minus1, rp, minus2, digits, unit] = m;
     const grouped = /^\d{1,3}([.,]\d{3})+$/.test(digits) && (!unit || UNIT[unit] === 1_000); // "1.500rb" is 1.5 million
     const n = grouped ? Number(digits.replace(/[.,]/g, "")) : Number(digits.replace(",", "."));
     if (!rp && !unit && n < 10_000) continue;
-    amounts.add(Math.round(n * (unit ? UNIT[unit] : 1)) * (minus1 || minus2 ? -1 : 1));
+    const before = text.slice(0, m.index).split(/[,;!?\n]|\.\s/).at(-1)!;
+    found.push({ amount: Math.round(n * (unit ? UNIT[unit] : 1)) * (minus1 || minus2 ? -1 : 1), before });
     rest = rest.replace(whole, " ");
   }
-  if (amounts.size !== 1 || LEFTOVER.test(rest) || /\d\s*(-|sampai|s\/d)\s*\d/.test(text)) return null;
-  if (ABOUT_INCOME.test(text)) return null;
-  return Math.min(Math.max([...amounts][0], 0), MAX_BUDGET);
+  return { text, found, unclear: LEFTOVER.test(rest) || /\d\s*(-|sampai|s\/d)\s*\d/.test(text) };
 }
+
+/** The owner's budget in Rupiah, or null when it is missing or unclear. */
+export function ownerBudget(goal: string): number | null {
+  const { text, found, unclear } = readAmounts(goal);
+  if (unclear || new Set(found.map((f) => f.amount)).size !== 1 || NEEDS_MATH.test(text)) return null;
+  if (NOT_BUDGET.test(text) && !found.some((f) => SAYS_BUDGET.test(f.before))) return null;
+  return Math.min(Math.max(found[0].amount, 0), MAX_BUDGET);
+}
+
+// "maksimal 1 juta", "paling 1 juta saja", "jangan lebih dari 1 juta" in a refusal note. Other amounts there are prices
+// or differences ("kurangi Rp 200.000", "minyak Rp 35.000 kemahalan"), so only the model reads them.
+const SAYS_LIMIT = /\b(budget(nya)?|anggaran(nya)?|total(nya)?|maks(imal|imum)?|paling( banyak| mahal)?|jangan (lebih|lewat)( dari)?)\s+(\S+\s+)?$/;
+
+/** A new limit the owner wrote while refusing an order, or null. */
+export function limitInNote(note: string): number | null {
+  const limits = readAmounts(note).found.filter((f) => SAYS_LIMIT.test(f.before) && f.amount >= 100_000);
+  return limits.length ? Math.min(...limits.map((f) => f.amount)) : null;
+}
+
+/** All amounts written in a text, in Rupiah: "3 juta rupiah" and "Rp 3.000.000" are the same. */
+export const amountsIn = (text: string) => readAmounts(text).found.map((f) => f.amount);

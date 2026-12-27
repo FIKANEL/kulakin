@@ -3,6 +3,7 @@
 // and the model's text is only added when nothing in it goes against them.
 import { eq, asc } from "drizzle-orm";
 import { db } from "@/db";
+import { amountsIn } from "@/lib/budget";
 import * as s from "@/db/schema";
 
 export type OrderFact = { supplier: string; poNumber: string; total: number; status: "sent" | "failed" | "unknown" | "sending"; error: string | null };
@@ -21,7 +22,7 @@ export async function getOrderFacts(runId: number): Promise<OrderFact[]> {
 }
 
 const NEGATED = String.raw`\b(tidak|belum|gagal|batal|jangan|akan|bisa|dapat|untuk|sebelum|setelah|kalau|jika|siap)\s+(\S+\s+){0,2}`;
-const SENT = String.raw`(terkirim|dikirim(kan)?|diorder|dipesan(kan)?|dibeli(kan)?|diproses|(sudah|telah) (saya |kami )?(kirim|order|pesan|beli)(kan)?|pesanan(nya)? (sudah |telah )?(beres|selesai|masuk|jalan|sukses|berhasil)|masuk ke supplier|barang(nya)? (akan )?(datang|tiba|sampai))\b`;
+const SENT = String.raw`(terkirim|dikirim(kan)?|diorder|dipesan(kan)?|dibeli(kan)?|diproses|(sudah|telah|berhasil) (\S+ ){0,2}((me(ng|m)?)?(kirim|order|pesan|mesan|beli)|mengirim)(kan)?|saya (kirim|pesan|order)(kan)?|pesanan(nya)? (sudah |telah )?(beres|selesai|masuk|jalan|sukses|berhasil)|masuk ke supplier|barang(nya)? (akan )?(datang|tiba|sampai))\b`;
 
 /**
  * Decides whether the model's closing text may be shown.
@@ -29,12 +30,13 @@ const SENT = String.raw`(terkirim|dikirim(kan)?|diorder|dipesan(kan)?|dibeli(kan
  */
 export function reportIsSafe(
   text: string,
-  ctx: { facts: OrderFact[]; refused: boolean; messageSent: boolean; earlierOrders: boolean; knownNumbers: Set<number> },
+  ctx: { facts: OrderFact[]; refused: boolean; messageSent: boolean; earlierOrders: boolean; knownNumbers: Set<number>; otherSuppliers: string[] },
 ): boolean {
   // Refused or failed: the page explains that itself, in words written by code.
   if (ctx.refused || ctx.facts.some((f) => f.status !== "sent")) return false;
   const sent = ctx.facts.length > 0;
-  for (const m of text.matchAll(/rp\s?(-?[\d.]*\d)/gi)) if (!ctx.knownNumbers.has(Number(m[1].replace(/\./g, "")))) return false;
+  if (amountsIn(text).some((n) => !ctx.knownNumbers.has(n))) return false;
+  if (sent && ctx.otherSuppliers.some((name) => text.toLowerCase().includes(name.toLowerCase()))) return false;
   if (sent) return !new RegExp(`${NEGATED}(terkirim|dikirim|diproses)|menunggu (persetujuan|keputusan|izin)|tidak ada pesanan`, "i").test(text);
 
   // Nothing was ordered in this task: no sentence may say otherwise.
