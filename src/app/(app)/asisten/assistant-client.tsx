@@ -386,7 +386,7 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
         <p className="mt-1.5 leading-relaxed wrap-anywhere">{card.reason}</p>
         {card.lostSales && !edited && card.lostSales.without > card.lostSales.with && (
           <p className="mt-2 text-[15px]">
-            Perkiraan penjualan hilang minggu ini turun dari <b>{rupiah(card.lostSales.without)}</b> menjadi <b>{rupiah(card.lostSales.with)}</b>.
+            Kalau tidak belanja, penjualan yang hilang minggu ini kira-kira <b>{rupiah(card.lostSales.without)}</b>. Dengan nota ini <b>{rupiah(card.lostSales.with)}</b>.
           </p>
         )}
       </div>
