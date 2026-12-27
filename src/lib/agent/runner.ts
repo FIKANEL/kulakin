@@ -314,11 +314,18 @@ async function endRun(run: typeof s.agentRuns.$inferSelect, text: string | null,
   await finish(run.id, { status: "completed", finalMessage, errorMessage: problem ?? null });
 }
 
-// The model ticks its own checklist and is sometimes wrong. A step about sending follows the order records;
+// The model ticks its own checklist and is sometimes wrong or late. A step about sending follows the order records;
 // any other step that was started counts as done.
+const SENDING_STEP = /\b(kirim|ajukan|pesan ke|purchase order)/i;
+
+// While an order waits for the owner, everything before the sending step has been done: the order is on screen.
+export function planWhileWaiting(plan: s.PlanStep[]): s.PlanStep[] {
+  return plan.map((st) => ({ ...st, status: SENDING_STEP.test(st.title) ? "in_progress" : "done" }));
+}
+
 export function settlePlan(plan: s.PlanStep[], allSent: boolean): s.PlanStep[] {
   return plan.map((st) => {
-    if (/\b(kirim|ajukan|pesan ke|purchase order)/i.test(st.title)) return { ...st, status: allSent ? "done" : "skipped" };
+    if (SENDING_STEP.test(st.title)) return { ...st, status: allSent ? "done" : "skipped" };
     return st.status === "in_progress" ? { ...st, status: "done" } : st;
   });
 }

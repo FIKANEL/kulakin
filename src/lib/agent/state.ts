@@ -4,6 +4,7 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { NO_BUDGET, pricePoItems, getTool, lastDraft, budgetOf, sameItems } from "./tools";
 import { getOrderFacts } from "./report";
+import { planWhileWaiting } from "./runner";
 
 export type TraceEntry =
   | { type: "goal"; seq: number; text: string; at: string }
@@ -143,7 +144,7 @@ export async function getRunState(runId: number, storeId: number) {
       id: run.id,
       goal: run.goal,
       status: run.status,
-      plan: run.plan,
+      plan: run.status === "awaiting_approval" && requests.some((r) => r.status === "pending" && r.toolName === "submit_purchase_order") ? planWhileWaiting(run.plan) : run.plan,
       stepCount: run.stepCount,
       finalMessage: run.finalMessage,
       errorMessage: run.errorMessage,

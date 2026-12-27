@@ -13,7 +13,7 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
   const { migrate } = await import("drizzle-orm/postgres-js/migrator");
   const { wipeAndSeed, createDemoStore, resetDemoStore } = await import("@/db/seed");
   const { setProviderForTests } = await import("@/lib/llm");
-  const { createRun, settlePlan } = await import("@/lib/agent/runner");
+  const { createRun, planWhileWaiting, settlePlan } = await import("@/lib/agent/runner");
   const { decideAction } = await import("@/lib/agent/approvals");
 
   let server: Awaited<ReturnType<typeof startMockSupplierServer>>;
@@ -259,6 +259,8 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
       { id: "2", title: "Hitung draft", status: "done" as const },
       { id: "3", title: "Kirim pesanan", status: "in_progress" as const },
     ];
+    expect(planWhileWaiting(plan).at(-1)!.status).toBe("in_progress");
+    expect(planWhileWaiting(plan).slice(0, -1).every((p) => p.status === "done")).toBe(true);
     expect(settlePlan(plan, true).map((p) => p.status)).toEqual(["done", "done", "done"]);
     expect(settlePlan(plan, false).map((p) => p.status)).toEqual(["done", "done", "skipped"]);
   });
