@@ -17,6 +17,8 @@ menyatakan bahwa karya **Kulakin** yang kami ikutsertakan dalam Tech League 2026
 2. **Sebagai alat bantu pengembangan.** Sebagian besar kode, pengujian, dokumentasi, dan rancangan visual ditulis dengan Claude (Anthropic) berdasarkan arahan dan keputusan tim. Rincian tanggal dan kegunaannya tercatat di `docs/AI_USAGE_LOG.md` di repositori.
 3. Semua keputusan produk, arsitektur, dan isi akhir ditinjau dan disetujui tim. Tim memahami dan dapat menjelaskan seluruh kode yang dikumpulkan.
 
+Pustaka pihak ketiga berlisensi terbuka. Pustaka utamanya dicantumkan di proposal dan README, daftar lengkapnya di `package-lock.json`.
+
 Data toko, produk, penjualan, dan supplier di dalam aplikasi adalah data sintetis buatan tim. Tidak ada data pribadi nyata yang digunakan.
 
 Surabaya, ___ Januari 2027
