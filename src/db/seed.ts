@@ -58,6 +58,7 @@ export async function createDemoStore(db: Db, opts: SeedOptions = {}) {
 // "Reset data demo": back to the first day, only for this visitor's store.
 export async function resetDemoStore(db: Db, storeId: number) {
   await db.transaction(async (tx) => {
+    await tx.select({ id: s.stores.id }).from(s.stores).where(eq(s.stores.id, storeId)).for("update"); // two resets at once: one after the other
     await clearStore(tx, storeId);
     await fillStore(tx, storeId);
   });

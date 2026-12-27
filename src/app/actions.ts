@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { createDemoStore, resetDemoStore } from "@/db/seed";
+import { parseId } from "@/lib/api";
 import { allowUse } from "@/lib/usage";
 import { SESSION_COOKIE, SESSION_DAYS, getSession, signSession } from "@/lib/auth";
 
@@ -45,7 +46,8 @@ export async function resetDemo() {
 export async function toggleSupplierFailure(formData: FormData) {
   const session = await getSession();
   if (!session) redirect("/masuk");
-  const id = Number(formData.get("supplierId"));
+  const id = parseId(String(formData.get("supplierId")));
+  if (!id) return;
   const [sup] = await db.select().from(s.suppliers).where(and(eq(s.suppliers.id, id), eq(s.suppliers.storeId, session.storeId)));
   if (!sup) return;
   await db.update(s.suppliers).set({ simulateFailure: !sup.simulateFailure }).where(eq(s.suppliers.id, id));
