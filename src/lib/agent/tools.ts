@@ -227,7 +227,7 @@ const draftPurchaseOrder = defineTool({
 
 // ---------- WRITE (always behind the approval gate) ----------
 
-const NO_BUDGET = "Pemilik belum menyebut budget dengan angka yang jelas. Jangan mengajukan pesanan. Tanyakan budgetnya, misalnya Rp 1.500.000.";
+const NO_BUDGET = "Pemilik belum menyebut budget dengan angka yang jelas. Jangan mengajukan pesanan. Tanyakan budgetnya dan minta ia menulis ulang permintaannya dengan satu angka, misalnya: Siapkan belanja stok, budget Rp 1.500.000.";
 
 // The limit for this task, read from the owner's own sentence, minus what this task already ordered.
 export async function budgetOf(runId: number) {
