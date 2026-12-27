@@ -7,10 +7,13 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { createDemoStore, resetDemoStore } from "@/db/seed";
-import { SESSION_COOKIE, getSession, signSession } from "@/lib/auth";
+import { allowUse } from "@/lib/usage";
+import { SESSION_COOKIE, SESSION_DAYS, getSession, signSession } from "@/lib/auth";
 
 export async function loginDemo() {
-  // Every login gets its own copy of the store. Someone who is still logged in never reaches this page.
+  if (await getSession()) redirect("/"); // keep the store this visitor already has
+  if (!(await allowUse("login"))) redirect("/masuk?penuh=1");
+  // Every login gets its own copy of the store.
   const { userId } = await createDemoStore(db);
   const jar = await cookies();
   jar.set(SESSION_COOKIE, signSession(userId), {
@@ -18,7 +21,7 @@ export async function loginDemo() {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 24 * 14,
+    maxAge: 60 * 60 * 24 * SESSION_DAYS,
   });
   redirect("/");
 }

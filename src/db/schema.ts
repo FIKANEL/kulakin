@@ -141,7 +141,7 @@ export const agentSteps = pgTable(
     id: serial("id").primaryKey(),
     runId: integer("run_id").references(() => agentRuns.id).notNull(),
     seq: integer("seq").notNull(),
-    // user_message | llm_message | tool_call | tool_result | approval_decision
+    // user_message | llm_message | tool_call | tool_result | approval_decision | error
     kind: text("kind").notNull(),
     toolName: text("tool_name"),
     callId: text("call_id"),
@@ -184,6 +184,19 @@ export const auditLog = pgTable("audit_log", {
   detail: jsonb("detail").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+// Counts what costs money or space on a public demo. Kept apart from the stores, so a reset does not clear it.
+// visitor = keyed hash of the IP address; the address itself is never stored.
+export const usageLog = pgTable(
+  "usage_log",
+  {
+    id: serial("id").primaryKey(),
+    kind: text("kind").notNull(), // login | run
+    visitor: text("visitor").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("usage_log_kind_time_idx").on(t.kind, t.createdAt)],
+);
 
 // Messages the mock supplier received (shows the webhook really happened).
 export const supplierInbox = pgTable(

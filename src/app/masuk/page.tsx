@@ -9,7 +9,8 @@ const SAMPLE: NotaItem[] = [
   { productId: 2, productName: "Minyak Goreng 2 L", unit: "pouch", supplierId: 1, supplierName: "Toko Grosir Makmur Jaya", qty: 12, packSize: 6, unitCost: 33950, minOrder: 500000, leadTimeDays: 2 },
 ];
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: PageProps<"/masuk">) {
+  const { penuh } = await searchParams;
   if (await getSession()) redirect("/");
   return (
     <main className="mx-auto grid min-h-screen max-w-5xl items-center gap-10 px-5 py-10 md:grid-cols-2 md:gap-16">
@@ -19,6 +20,11 @@ export default async function LoginPage() {
         <p className="mt-3 text-ink-muted">
           Untuk pemilik toko kelontong yang kulakan tiap minggu dengan uang terbatas. Kulakin membaca catatan stok, penjualan, dan harga supplier, lalu menghitung pesanan yang pas.
         </p>
+        {penuh && (
+          <p role="alert" className="mt-4 rounded border border-danger bg-danger-soft px-4 py-3 text-[15px]">
+            Sudah terlalu banyak toko demo dibuat dari jaringan ini. Coba lagi dalam satu jam.
+          </p>
+        )}
         <form action={loginDemo} className="mt-6">
           <button className={`${primaryButton} w-full sm:w-auto sm:px-8`}>Masuk ke toko demo</button>
         </form>

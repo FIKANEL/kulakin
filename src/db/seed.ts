@@ -27,12 +27,12 @@ const PATTERN_DAY = "2026-12-23"; // the day the screenshots were taken
 export type SeedOptions = { withInjectionSample?: boolean };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-const KEEP_DEMO_STORES_DAYS = 7;
+const KEEP_DEMO_STORES_DAYS = 21; // longer than a session, so a store never disappears while its cookie is valid
 
 // New visitor: create an owner, a store and its data. Also removes a few abandoned demo stores.
 export async function createDemoStore(db: Db, opts: SeedOptions = {}) {
   const cutoff = new Date(Date.now() - KEEP_DEMO_STORES_DAYS * 24 * 3600 * 1000);
-  const old = await db.select({ id: s.stores.id, ownerId: s.stores.ownerId }).from(s.stores).where(lt(s.stores.createdAt, cutoff)).limit(5);
+  const old = await db.select({ id: s.stores.id, ownerId: s.stores.ownerId }).from(s.stores).where(lt(s.stores.createdAt, cutoff)).limit(20);
   for (const o of old) {
     await db.transaction(async (tx) => {
       await clearStore(tx, o.id);
