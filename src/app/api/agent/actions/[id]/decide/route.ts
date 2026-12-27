@@ -1,7 +1,7 @@
 // POST: the owner's decision on a pending WRITE action (approve, approve with edits, reject).
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSession, badRequest, parseId, baseUrlFrom } from "@/lib/api";
+import { requireSession, badRequest, cleanText, parseId, baseUrlFrom } from "@/lib/api";
 import { decideAction } from "@/lib/agent/approvals";
 
 export const maxDuration = 60;
@@ -10,10 +10,10 @@ const Body = z.discriminatedUnion("decision", [
   z.object({
     decision: z.literal("approve"),
     items: z.array(z.object({ product_id: z.number().int(), supplier_id: z.number().int(), qty: z.number().int().min(0).max(10_000) })).optional(),
-    note: z.string().trim().max(300).optional(),
+    note: z.string().transform(cleanText).pipe(z.string().max(300)).optional(),
     shown_total: z.number().int().optional(),
   }),
-  z.object({ decision: z.literal("reject"), note: z.string().trim().max(300).optional() }),
+  z.object({ decision: z.literal("reject"), note: z.string().transform(cleanText).pipe(z.string().max(300)).optional() }),
 ]);
 
 export async function POST(req: Request, ctx: RouteContext<"/api/agent/actions/[id]/decide">) {

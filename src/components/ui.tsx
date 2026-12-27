@@ -2,14 +2,11 @@
 import type { ReactNode } from "react";
 import type { StockStatus } from "@/lib/store-data";
 
-export function PageHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+export function PageHeader({ title, description }: { title: string; description?: string }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-2xl font-bold text-ink">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-[15px] text-ink-muted">{description}</p>}
-      </div>
-      {action}
+    <div className="mb-6">
+      <h1 className="text-2xl font-bold text-ink">{title}</h1>
+      {description && <p className="mt-1 max-w-2xl text-[15px] text-ink-muted">{description}</p>}
     </div>
   );
 }
@@ -18,14 +15,11 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <section className={`rounded border border-line bg-surface ${className}`}>{children}</section>;
 }
 
-export function CardHeader({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
+export function CardHeader({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
-      <div>
-        <h2 className="font-bold text-ink">{title}</h2>
-        {hint && <p className="mt-0.5 text-sm text-ink-muted">{hint}</p>}
-      </div>
-      {action}
+    <div className="border-b border-line px-4 py-3">
+      <h2 className="font-bold text-ink">{title}</h2>
+      {hint && <p className="mt-0.5 text-sm text-ink-muted">{hint}</p>}
     </div>
   );
 }

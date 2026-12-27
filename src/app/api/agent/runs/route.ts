@@ -1,14 +1,14 @@
 // POST: start a new agent run from a high-level goal.
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSession, badRequest } from "@/lib/api";
+import { requireSession, badRequest, cleanText } from "@/lib/api";
 import { createRun, RunBusyError } from "@/lib/agent/runner";
 
 export async function POST(req: Request) {
   const { session, res } = await requireSession();
   if (!session) return res;
 
-  const body = z.object({ goal: z.string().transform((v) => v.replace(/\p{Cc}/gu, " ").trim()).pipe(z.string().min(3).max(500)) }).safeParse(await req.json().catch(() => null));
+  const body = z.object({ goal: z.string().transform(cleanText).pipe(z.string().min(3).max(500)) }).safeParse(await req.json().catch(() => null));
   if (!body.success) return badRequest("Tujuan harus diisi (3-500 karakter).");
 
   try {

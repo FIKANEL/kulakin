@@ -67,7 +67,7 @@ export async function resetDemoStore(db: Db, storeId: number) {
 // CLI and tests only: empties the WHOLE database, then creates one demo store with ids starting at 1.
 export async function wipeAndSeed(db: Db, opts: SeedOptions = {}) {
   await db.execute(sql`TRUNCATE TABLE
-    notifications, supplier_inbox, audit_log, expenses, po_items, purchase_orders,
+    usage_log, notifications, supplier_inbox, audit_log, expenses, po_items, purchase_orders,
     action_requests, agent_steps, agent_runs, supplier_prices, suppliers, sales,
     inventory, products, stores, users RESTART IDENTITY CASCADE`);
   return createDemoStore(db, opts);

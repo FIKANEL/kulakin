@@ -5,14 +5,15 @@ import { headers } from "next/headers";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
+import { limitFromEnv } from "./env";
 import { appSecret } from "./secret";
 
 // Per hour. Everyone on one Wi-Fi shares an address, so the limits can be raised for a live event without a new version.
 const PER_VISITOR = {
-  login: Number(process.env.DEMO_LOGINS_PER_HOUR || 20),
-  run: Number(process.env.AGENT_RUNS_PER_HOUR || 30),
+  login: limitFromEnv("DEMO_LOGINS_PER_HOUR", 20),
+  run: limitFromEnv("AGENT_RUNS_PER_HOUR", 30),
 };
-const RUNS_ALL_VISITORS = Number(process.env.AGENT_RUNS_PER_HOUR_TOTAL || 200);
+const RUNS_ALL_VISITORS = limitFromEnv("AGENT_RUNS_PER_HOUR_TOTAL", 200);
 
 async function visitorKey() {
   const h = await headers();

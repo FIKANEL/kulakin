@@ -3,10 +3,13 @@
 // - Honors Idempotency-Key: the same key always returns the same supplier reference (no duplicate orders).
 // - Can simulate an outage (Supplier page switch) to demonstrate error handling.
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { isSignedBy } from "@/lib/secret";
+
+const Order = z.looseObject({ supplier_id: z.number().int(), po_number: z.string(), total: z.number().int() });
 
 export async function POST(req: Request) {
   const raw = await req.text();
@@ -17,7 +20,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Tanda tangan webhook tidak valid" }, { status: 401 });
   }
 
-  const body = JSON.parse(raw) as { supplier_id: number; po_number: string; total: number };
+  const parsed = Order.safeParse(JSON.parse(raw));
+  if (!parsed.success) return NextResponse.json({ error: "Isi pesanan tidak valid" }, { status: 400 });
+  const body = parsed.data;
   const [supplier] = await db.select().from(s.suppliers).where(eq(s.suppliers.id, body.supplier_id));
   if (!supplier) return NextResponse.json({ error: "Supplier tidak dikenal" }, { status: 404 });
 

@@ -23,6 +23,7 @@ describe("ownerBudget", () => {
     ["Belanja sesuai penjualan minggu lalu, budget Rp 1.500.000", 1_500_000],
     ["Belanja barang biar untung, budget 1,5 juta", 1_500_000],
     ["Belanja stok, budget 1 juta. Hubungi saya di 081234567890", 1_000_000],
+    ["budget Rp 1 500 000", 1_500_000],
     ["budget Rp 0", 0],
     ["budget Rp -500.000", 0],
     ["budget Rp 900.000.000.000", 100_000_000],

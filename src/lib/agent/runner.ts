@@ -6,12 +6,13 @@
 import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
+import { limitFromEnv } from "@/lib/env";
 import { getProvider, LlmError, type ChatMessage, type ToolCall } from "@/lib/llm";
 import { getTool, sameItems, toolSpecs, type OrderItem, type ToolContext } from "./tools";
 import { systemPrompt } from "./prompt";
 import { getOrderFacts, numbersIn, reportIsSafe } from "./report";
 
-export const MAX_STEPS = Number(process.env.AGENT_MAX_STEPS || 12);
+export const MAX_STEPS = limitFromEnv("AGENT_MAX_STEPS", 12);
 export const MAX_TOKENS_PER_RUN = 250_000;
 const TOOL_TIMEOUT_MS = 15_000;
 
@@ -195,8 +196,8 @@ async function closeInterrupted(runId: number) {
 /**
  * Advance a run by one model turn.
  * Returns quickly when the run is not in `running` state or another request holds the lock.
+ * `mayStart` is asked once, right before the first model call of a task: the route uses it for the hourly limit.
  */
-/** `mayStart` is asked once, right before the first model call of a task: the route uses it for the hourly limit. */
 export async function advanceRun(runId: number, baseUrl: string, mayStart?: () => Promise<boolean>): Promise<void> {
   await closeInterrupted(runId);
   // Lock: only one request may advance a run at a time (double clicks, two tabs).

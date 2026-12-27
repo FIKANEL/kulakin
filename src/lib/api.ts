@@ -19,6 +19,9 @@ export function parseId(text: string): number | null {
   return /^[1-9]\d{0,8}$/.test(text) ? Number(text) : null;
 }
 
+// What people type. PostgreSQL refuses half emojis and control characters, so they are replaced before saving.
+export const cleanText = (text: string) => text.toWellFormed().replace(/\p{Cc}/gu, " ").trim();
+
 export function badRequest(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }

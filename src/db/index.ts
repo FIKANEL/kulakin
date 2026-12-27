@@ -7,7 +7,7 @@ import * as schema from "./schema";
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
 
-// Reuse the connection across hot reloads in dev and across invocations on serverless.
+// Reuse the connection across hot reloads in dev. In production this file is loaded once per server instance.
 const globalForDb = globalThis as unknown as { pg?: ReturnType<typeof postgres> };
 const client =
   globalForDb.pg ??
@@ -20,4 +20,3 @@ if (process.env.NODE_ENV !== "production") globalForDb.pg = client;
 
 export const db = drizzle(client, { schema });
 export type Db = typeof db;
-export { schema };

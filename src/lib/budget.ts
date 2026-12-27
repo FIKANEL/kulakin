@@ -18,6 +18,7 @@ const NEEDS_MATH = /%|\bpersen\b|\bsisa(kan|in)?\b|\bseparuh\b|\bsetengahnya\b/i
 function readAmounts(source: string) {
   const text = source
     .toLowerCase()
+    .replace(/\brp\.?\s*\d{1,3}( \d{3})+\b/g, (m) => m.replace(/ (?=\d{3})/g, "."))
     .replace(/\+?\b(62|0)8[\d\s-]{7,}/g, " ") // phone numbers
     .replace(/\bse(juta|ribu|puluh|ratus)/g, "satu $1")
     .replace(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s+(setengah\s+)?(ratus\s+|puluh\s+)?(ribu|juta)/g, (_, w, half, tens, unit) => {
