@@ -23,7 +23,7 @@ export async function decideAction(requestId: number, userId: number, storeId: n
     .from(s.actionRequests)
     .innerJoin(s.agentRuns, eq(s.agentRuns.id, s.actionRequests.runId))
     .where(eq(s.actionRequests.id, requestId));
-  if (!req || req.run.storeId !== storeId) return { ok: false, error: "Permintaan tidak ditemukan." };
+  if (!req || req.run.storeId !== storeId) return { ok: false, error: "Nota ini sudah tidak ada. Mungkin data demo baru direset dari tab lain. Muat ulang halaman ini." };
 
   if (req.r.status !== "pending" || req.run.status !== "awaiting_approval") return ALREADY;
 

@@ -13,7 +13,7 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getInventory, getSalesSummary, getSupplierPrices } from "@/lib/store-data";
 import { planPurchase, type Draft } from "@/lib/purchase-planner";
-import { MAX_BUDGET, ownerBudget } from "@/lib/budget";
+import { MAX_BUDGET, limitInNote, ownerBudget } from "@/lib/budget";
 import { rupiah } from "@/lib/format";
 import { sign } from "@/lib/secret";
 
@@ -232,7 +232,7 @@ const NO_BUDGET = "Pemilik belum menyebut budget dengan angka yang jelas. Jangan
 // The limit for this task, read from the owner's own sentence, minus what this task already ordered.
 export async function budgetOf(runId: number) {
   const [run] = await db.select({ goal: s.agentRuns.goal }).from(s.agentRuns).where(eq(s.agentRuns.id, runId));
-  // An amount in the owner's refusal note can only lower the limit: "paling Rp 1.000.000" counts, a higher one needs a new task.
+  // A limit in the owner's refusal note can only lower the budget: "paling Rp 1.000.000" counts, a higher one needs a new task.
   const notes = await db.select({ note: s.actionRequests.decisionNote }).from(s.actionRequests).where(eq(s.actionRequests.runId, runId));
   const [{ spent }] = await db
     .select({ spent: sql<number>`coalesce(sum(${s.purchaseOrders.total}), 0)::int` })
@@ -240,7 +240,7 @@ export async function budgetOf(runId: number) {
     .innerJoin(s.actionRequests, eq(s.actionRequests.id, s.purchaseOrders.actionRequestId))
     .where(and(eq(s.actionRequests.runId, runId), ne(s.purchaseOrders.status, "failed")));
   const asked = ownerBudget(run.goal);
-  const lowered = notes.map((n) => ownerBudget(n.note ?? "")).filter((n) => n !== null);
+  const lowered = notes.map((n) => limitInNote(n.note ?? "")).filter((n) => n !== null);
   const budget = asked === null ? null : Math.min(asked, ...lowered);
   return { budget, spent, left: Math.max(0, (budget ?? 0) - spent) };
 }
@@ -335,20 +335,39 @@ export type OrderItem = { product_id: number; supplier_id: number; qty: number }
 
 // Compared by value: PostgreSQL jsonb does not keep key order, so comparing JSON text would always say "different".
 export function sameItems(a: OrderItem[], b: OrderItem[]) {
-  const text = (items: OrderItem[]) => items.filter((i) => i.qty > 0).map((i) => `${i.supplier_id}:${i.product_id}:${i.qty}`).sort().join();
+  const text = (items: OrderItem[]) => {
+    const sum = new Map<string, number>(); // the same product on two lines counts as one
+    for (const i of items) if (i.qty > 0) sum.set(`${i.supplier_id}:${i.product_id}`, (sum.get(`${i.supplier_id}:${i.product_id}`) ?? 0) + i.qty);
+    return [...sum].map(([key, qty]) => `${key}:${qty}`).sort().join();
+  };
   return text(a) === text(b);
 }
 
-async function sendOrder(baseUrl: string, idempotencyKey: string, body: string) {
+class NoAnswer extends Error {}
+
+async function postOrder(baseUrl: string, idempotencyKey: string, body: string) {
   const res = await fetch(`${baseUrl}/api/mock-supplier/orders`, {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": idempotencyKey, "x-signature": sign("webhook", `${idempotencyKey}.${body}`) },
     body,
     signal: AbortSignal.timeout(5000),
+  }).catch(() => {
+    throw new NoAnswer("Supplier tidak menjawab. Pesanan mungkin sudah masuk, tanyakan dulu sebelum memesan lagi.");
   });
   const data = (await res.json().catch(() => ({}))) as { supplier_ref?: string; error?: string };
-  if (!res.ok) throw new Error(data.error ?? "Supplier tidak bisa dihubungi");
+  if (!res.ok || !data.supplier_ref) throw new Error(data.error ?? "Supplier tidak bisa dihubungi");
   return data;
+}
+
+// Tries twice. If the first try got no answer and the second got a "no", the first may still have arrived.
+async function sendOrder(baseUrl: string, idempotencyKey: string, body: string) {
+  try {
+    return await postOrder(baseUrl, idempotencyKey, body);
+  } catch (first) {
+    return postOrder(baseUrl, idempotencyKey, body).catch((second) => {
+      throw first instanceof NoAnswer ? first : second;
+    });
+  }
 }
 
 const submitPurchaseOrder = defineTool({
@@ -404,15 +423,15 @@ const submitPurchaseOrder = defineTool({
       const goods = lines.map((l) => `${l.product_id}x${l.qty}`).sort().join();
       const key = `run${ctx.runId}:sup${supplierId}:${createHash("sha256").update(goods).digest("hex").slice(0, 16)}`;
       try {
-        const data = await sendOrder(ctx.baseUrl, key, body).catch(() => sendOrder(ctx.baseUrl, key, body));
+        const data = await sendOrder(ctx.baseUrl, key, body);
 
         await db.update(s.purchaseOrders).set({ status: "sent", supplierRef: data.supplier_ref }).where(eq(s.purchaseOrders.id, po.id));
         await db.insert(s.expenses).values({ storeId: ctx.storeId, poId: po.id, category: "kulakan", amount: subtotal, note: `PO-${String(po.id).padStart(4, "0")} ke ${lines[0].supplierName}` });
         results.push({ supplier: lines[0].supplierName, poNumber: `PO-${String(po.id).padStart(4, "0")}`, status: "sent", total: subtotal, supplierRef: data.supplier_ref });
       } catch (e) {
         // No answer is not the same as "no": the order may have arrived, so it still counts against the budget.
-        const noAnswer = e instanceof Error && (e.name === "TimeoutError" || e.name === "TypeError");
-        const msg = e instanceof Error ? (noAnswer ? "Supplier tidak menjawab. Pesanan mungkin sudah masuk, tanyakan dulu sebelum memesan lagi." : e.message) : String(e);
+        const noAnswer = e instanceof NoAnswer;
+        const msg = e instanceof Error ? e.message : String(e);
         await db.update(s.purchaseOrders).set({ status: noAnswer ? "unknown" : "failed", errorMessage: msg }).where(eq(s.purchaseOrders.id, po.id));
         results.push({ supplier: lines[0].supplierName, poNumber: `PO-${String(po.id).padStart(4, "0")}`, status: "failed", total: subtotal, error: msg });
       }

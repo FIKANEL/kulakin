@@ -121,6 +121,51 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
     }
   });
 
+  it("after the improved order is approved, the agent cannot start asking for more", async () => {
+    const improved = (m: Parameters<typeof submitDraft>[0]) => {
+      const c = submitDraft(m);
+      c.calls[0].args.items = c.calls[0].args.items.map((x, i) => (i === 0 ? { ...x, qty: 6 } : x));
+      return c;
+    };
+    const extra = (m: Parameters<typeof submitDraft>[0]) => {
+      const c = submitDraft(m);
+      c.calls[0].args.items = c.calls[0].args.items.slice(0, 1);
+      return c;
+    };
+    const run = await play([draft(1_500_000), submitDraft, improved, extra, () => ({ text: "Selesai." })]);
+    await decideAction((await requests())[0].id, ids.userId, ids.storeId, { decision: "reject", note: "Minyak goreng cukup 6" }, server.baseUrl);
+    await driveRun(run.id, server.baseUrl);
+    await approve((await requests())[1].id);
+    expect((await driveRun(run.id, server.baseUrl)).status).toBe("completed");
+    expect(await requests()).toHaveLength(2);
+  });
+
+  it("the supplier got the order without answering, then said no: possibly sent, not failed", async () => {
+    await play([draft(1_500_000), submitDraft, () => ({ text: "Selesai." })]);
+    const realFetch = globalThis.fetch;
+    let n = 0;
+    globalThis.fetch = async (...args) => {
+      if (n++ % 2 === 0) {
+        await realFetch(...args);
+        throw new TypeError("connection lost");
+      }
+      return Response.json({ error: "sibuk" }, { status: 503 });
+    };
+    try {
+      await approve((await requests())[0].id);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect((await db.select().from(s.purchaseOrders)).every((p) => p.status === "unknown")).toBe(true);
+  });
+
+  it("a lost model after a refusal says why there is no improved order", async () => {
+    const run = await play([draft(1_500_000), submitDraft, () => { throw new LlmError("Kuota model AI sedang habis.", false); }]);
+    await decideAction((await requests())[0].id, ids.userId, ids.storeId, { decision: "reject", note: "Minyak goreng cukup 6" }, server.baseUrl);
+    await driveRun(run.id, server.baseUrl);
+    expect((await getRunState(run.id, ids.storeId))!.run).toMatchObject({ status: "completed", errorMessage: "Kuota model AI sedang habis." });
+  });
+
   it("a WhatsApp message also waits for the owner, and is only recorded as a simulation", async () => {
     await play([() => ({ calls: [{ name: "send_notification", args: { message: "Rekap stok hari ini." } }] }), () => ({ text: "Rekap sudah dikirim ke WhatsApp Anda." })], "Kirim rekap stok ke WhatsApp saya");
     expect(await db.select().from(s.notifications)).toHaveLength(0);
@@ -277,7 +322,7 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
 describe("reportIsSafe: the model's closing text against the order records", () => {
   const sent: OrderFact = { supplier: "A", poNumber: "PO-0001", total: 1_499_150, status: "sent", error: null };
   const failed: OrderFact = { ...sent, status: "failed", error: "gangguan" };
-  const base = { refused: false, messageSent: false, earlierOrders: false, knownNumbers: numbersIn({ total: 1_499_150, note: "budget Rp 1.500.000" }) };
+  const base = { refused: false, messageSent: false, earlierOrders: false, otherSuppliers: ["Supplier B"], knownNumbers: numbersIn({ total: 1_499_150, note: "budget Rp 1.500.000" }) };
   const check = (text: string, facts: OrderFact[], extra = {}) => reportIsSafe(text, { ...base, facts, ...extra });
 
   it.each([
@@ -286,6 +331,9 @@ describe("reportIsSafe: the model's closing text against the order records", () 
     "Sudah saya order semuanya.",
     "Pesanan beres, barang datang besok.",
     "Tidak ada masalah, pesanan sudah dikirim.",
+    "Saya sudah mengirim pesanan ke Grosir Sumber Rejeki.",
+    "PO sudah berhasil saya kirimkan ke supplier.",
+    "Saya telah memesan semua barang.",
   ])("nothing ordered, hidden: %s", (text) => expect(check(text, [])).toBe(false));
 
   it.each([
@@ -299,6 +347,8 @@ describe("reportIsSafe: the model's closing text against the order records", () 
   it("all sent: shown when the numbers are real, hidden when invented or reversed", () => {
     expect(check("Pesanan terkirim, total Rp 1.499.150 dari budget Rp 1.500.000.", [sent])).toBe(true);
     expect(check("Pesanan terkirim, total Rp 900.000.", [sent])).toBe(false);
+    expect(check("Pesanan terkirim, total 3 juta rupiah.", [sent])).toBe(false);
+    expect(check("Pesanan ke Supplier B terkirim.", [sent])).toBe(false);
     expect(check("Tidak ada pesanan yang dikirim.", [sent])).toBe(false);
     expect(check("Pesanan menunggu persetujuan Anda.", [sent])).toBe(false);
   });
