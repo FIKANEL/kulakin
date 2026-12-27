@@ -101,12 +101,12 @@ Satu run hanya boleh dimajukan oleh satu request pada satu waktu (kolom `locked_
 | Agen mengajukan pesanan di atas budget atau di bawah minimum order | Budget dibaca dari kalimat pemilik (`budget.ts`), bukan dari model, dan dihitung untuk seluruh tugas. Pelanggaran ditolak di kode sebelum sampai ke pemilik. Jumlah yang diubah pemilik diperiksa dengan aturan minimum order dan kelipatan yang sama, dan mock supplier juga menolaknya (422) |
 | Double-click "Setujui" | `UPDATE ... WHERE status = 'pending'` atomik, plus idempotency key di webhook supplier |
 | Laporan model tidak sesuai kenyataan | Hasil pesanan ditulis kode dari database di atas laporan. Kalimat model yang bertentangan disembunyikan (`report.ts`) |
-| Jawaban supplier hilang | Diulang sekali dengan kunci yang sama. Kuncinya dari tugas + supplier + isi pesanan, jadi supplier mengembalikan pesanan pertama, bukan membuat yang kedua |
-| Server mati saat mengirim | Setelah 60 detik pesanan ditutup sebagai gagal dengan peringatan, dan tugas berjalan lagi (`closeInterrupted`) |
+| Jawaban supplier hilang | Diulang sekali dengan kunci yang sama. Kuncinya dari tugas + supplier + isi pesanan, jadi supplier mengembalikan pesanan pertama, bukan membuat yang kedua. Kalau tetap tidak ada jawaban, statusnya "belum pasti", tetap dihitung ke budget, dan barangnya tidak dipesan ulang |
+| Server mati saat mengirim | Setelah 60 detik pesanan ditutup sebagai "belum pasti" dengan peringatan, dan tugas berjalan lagi (`closeInterrupted`) |
 | Model lambat / error / kuota habis | Timeout 17 dtk, retry 1x, lalu model cadangan. Tiga percobaan muat dalam batas 60 dtk Vercel |
 | Agen berputar terus | Batas 12 langkah dan batas token per tugas |
 | Tool error | Error dikembalikan ke model sebagai hasil, bukan crash |
-| Kuota LLM dan database habis karena pengunjung publik | Per jam: 30 tugas dan 20 toko demo per alamat jaringan, 200 tugas untuk semua. Dihitung saat model pertama kali dipanggil, disimpan di `usage_log`, dan tidak hilang saat reset. Alamat IP disimpan sebagai hash |
+| Kuota LLM dan database habis karena pengunjung publik | Per jam: 30 tugas dan 20 toko demo per alamat jaringan, 200 tugas untuk semua. Bisa diubah lewat env. Dihitung sekali per tugas, saat model pertama kali dipanggil, disimpan di `usage_log`, dan tidak hilang saat reset. Alamat IP disimpan sebagai hash |
 | Webhook palsu atau diputar ulang | Tanda tangan HMAC-SHA256 mencakup isi dan Idempotency-Key |
 | Cookie dicuri | Berlaku 14 hari, `httpOnly`, `secure`. Keluar hanya menghapus cookie di browser itu |
 

@@ -70,7 +70,7 @@ export type Draft = {
 
 type Need = { product: PlannerProduct; daily: number; qty: number; daysOfCoverNow: number | null; urgency: Urgency };
 
-const MAX_SUPPLIERS = 8; // 2^8 = 256 combinations; keeps the search instant
+const MAX_SUPPLIERS = 8; // 2^8 = 256 combinations keeps the search instant. The demo has 4 suppliers; a 9th would be ignored.
 
 export function planPurchase(input: {
   products: PlannerProduct[];

@@ -18,7 +18,7 @@ export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  role: text("role").notNull().default("owner"), // owner | admin
+  role: text("role").notNull().default("owner"), // the only role in the demo
 });
 
 export const stores = pgTable("stores", {

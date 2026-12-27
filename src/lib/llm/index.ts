@@ -38,7 +38,7 @@ export function getProvider(): LlmProvider {
   if (override) return override;
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new LlmError("GEMINI_API_KEY belum diisi di environment.", false);
-  // Flash-Lite is the default: measured ~1.5-3 s per turn vs 25-75 s for Flash on the free tier,
+  // Flash-Lite is the default: measured 1.4-2.6 s per turn vs 26-53 s for Flash on the free tier,
   // and the agent does not need a big model because all numbers come from the deterministic planner.
   const level = (process.env.GEMINI_THINKING_LEVEL || "LOW") as ThinkingLevel;
   const thinking = level === ("NONE" as ThinkingLevel) ? undefined : level;

@@ -175,7 +175,7 @@ Tidak ada jalur kode lain yang memanggil `tool.run()` untuk tool WRITE dari runn
 
 **Laporan akhir** ditulis Gemini, tetapi hasil pesanan di atasnya ditulis kode dari tabel `purchase_orders`, termasuk kalau hasilnya nol. Kalimat Gemini hanya ikut tampil kalau lolos `reportIsSafe()` di `report.ts`: (1) kalau pemilik menolak atau ada pesanan gagal, kalimatnya tidak dipakai; (2) setiap "Rp ..." harus ada di hasil tool; (3) kalau tidak ada pesanan, tidak boleh ada klaim terkirim; (4) kalau terkirim, tidak boleh ada klaim sebaliknya. Batasnya: ini pencocokan kata, bukan pemahaman bahasa. Karena itu catatan dari database selalu tampil lebih dulu.
 
-**Thought signature** (pasti ditanya kalau juri paham Gemini): model Gemini 3 mengirim teks terenkripsi berisi "jejak berpikir" di setiap jawaban yang memanggil fungsi. Teks itu **wajib** dikirim balik persis apa adanya di giliran berikutnya. Kalau tidak, Gemini menolak dengan error 40Karena itu jawaban Gemini disimpan mentah (`raw`) di `agent_steps` dan diputar ulang di `gemini.ts`.
+**Thought signature** (pasti ditanya kalau juri paham Gemini): model Gemini 3 mengirim teks terenkripsi berisi "jejak berpikir" di setiap jawaban yang memanggil fungsi. Teks itu **wajib** dikirim balik persis apa adanya di giliran berikutnya. Kalau tidak, Gemini menolak dengan error 400. Karena itu jawaban Gemini disimpan mentah (`raw`) di `agent_steps` dan diputar ulang di `gemini.ts`.
 
 > Latihan 4: di tabel `agent_steps` (pakai Drizzle Studio: `npx drizzle-kit studio`), lihat satu run lengkap. Cocokkan setiap baris dengan baris di Jejak agen di UI.
 

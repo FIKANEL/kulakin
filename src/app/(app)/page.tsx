@@ -31,10 +31,7 @@ export default async function SummaryPage() {
   // weeklyTotals is oldest first, so the last entry is the last 7 days.
   const [lastWeek, thisWeek] = sales.weeklyTotals.slice(-2);
   const change = thisWeek && lastWeek?.revenue ? Math.round(((thisWeek.revenue - lastWeek.revenue) / lastWeek.revenue) * 100) : null;
-  const lost = lostSalesNext7Days(
-    inventory.map((r) => ({ ...r, name: r.name })),
-    new Map(),
-  );
+  const lost = lostSalesNext7Days(inventory, new Map());
 
   return (
     <>

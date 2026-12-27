@@ -5,7 +5,7 @@
 | Syarat | Implementasi | File |
 |---|---|---|
 | Tool calling / action execution | 8 tool: query DB, hitung draft, webhook HTTP ke supplier, simpan notifikasi | `src/lib/agent/tools.ts` |
-| Reasoning & task decomposition | Model wajib memanggil `set_plan` dulu (3–6 langkah), lalu mengerjakan dan menandai tiap langkah dengan `update_plan` | `src/lib/agent/prompt.ts`, `tools.ts` |
+| Reasoning & task decomposition | Model diminta (lewat prompt) memanggil `set_plan` dulu dengan 3–6 langkah, lalu mengerjakan dan menandai tiap langkah dengan `update_plan` | `src/lib/agent/prompt.ts`, `tools.ts` |
 | Human-in-the-loop | Tool kelas WRITE berubah jadi `action_request` dan run berhenti di `awaiting_approval` | `src/lib/agent/runner.ts`, `approvals.ts` |
 
 ## 2. Kelas risiko tool
@@ -83,11 +83,11 @@ Agen tidak menghitung angka sendiri. Ia memanggil `draft_purchase_order`, yang m
 
 Barang yang tidak kebagian masuk daftar "ditunda" beserta alasannya. Kalau budget tidak cukup untuk minimum order mana pun, hasilnya kosong dan agen menyampaikan itu.
 
+Fungsi `planPurchase()` murni (tanpa DB), jadi diuji langsung di `tests/purchase-planner.test.ts`.
+
 ## 6b. Dari mana budgetnya
 
 Budget dibaca dari kalimat pemilik oleh `ownerBudget()` di `src/lib/budget.ts`, bukan dari argumen model. Hanya dipakai kalau ada tepat satu angka uang yang jelas. Tidak ada angka, dua angka ("uang saya 5 juta, belanja 1 juta saja"), rentang, atau kalimat tentang omzet berarti tidak ada pesanan: agen diminta bertanya. Pemilik sendiri boleh melewati budget saat mengubah nota, dan layar memberi peringatan.
-
-Fungsi `planPurchase()` murni (tanpa DB), jadi diuji langsung di `tests/purchase-planner.test.ts`.
 
 ## 7. Skenario uji
 

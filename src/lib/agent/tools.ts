@@ -303,7 +303,7 @@ function findOrderProblem(priced: Awaited<ReturnType<typeof pricePoItems>>["pric
   return null;
 }
 
-// The latest draft of this run: its budget is the limit the owner gave.
+// The latest draft of this run, used to explain the order on screen. The spending limit is budgetOf(), not this.
 export async function lastDraft(runId: number) {
   const [row] = await db
     .select({ payload: s.agentSteps.payload })

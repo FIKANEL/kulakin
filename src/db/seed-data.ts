@@ -1,6 +1,6 @@
 // Sized like a small neighbourhood shop: about Rp 5 million of sales per week.
 // Synthetic catalogue for the demo store. All names and numbers are made up (no real personal data).
-// weekly = average units sold per week, trend = multiplier change over the 10 weeks (1 = flat).
+// weekly = average units sold per week, trend = direction over the 10 weeks (1 = flat, 1.1 = 20% more at the end than at the start).
 export type SeedProduct = {
   sku: string;
   name: string;
