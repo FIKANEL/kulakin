@@ -72,7 +72,7 @@ function Row({ entry, turn }: { entry: TraceEntry; turn: number }) {
   if (entry.type === "decision") {
     const verb = entry.decision === "reject" ? "menolak" : entry.edited ? "mengubah jumlah, lalu menyetujui" : "menyetujui";
     return (
-      <li className="border-t border-nota-line bg-nota px-4 py-2.5 text-[15px] font-bold">
+      <li className="border-t border-nota-line bg-nota px-4 py-2.5 text-[15px] font-bold wrap-anywhere">
         Pemilik {verb}
         {entry.note ? <span className="font-normal">: {entry.note}</span> : null}
       </li>

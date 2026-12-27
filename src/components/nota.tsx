@@ -21,6 +21,7 @@ export const itemKey = (i: { productId: number; supplierId: number }) => `${i.pr
 export function notaProblem(items: NotaItem[], qty: Record<string, number>): string | null {
   const active = items.filter((i) => qty[itemKey(i)] > 0);
   if (active.length === 0) return "Semua jumlah nol. Kalau tidak jadi belanja, pilih Tolak.";
+  if (active.some((i) => qty[itemKey(i)] > 10_000)) return "Paling banyak 10.000 per barang.";
   const odd = active.find((i) => qty[itemKey(i)] % i.packSize !== 0);
   if (odd) return `${odd.productName} dijual per ${odd.packSize} ${odd.unit}.`;
   for (const g of groupBySupplier(active)) {
@@ -99,10 +100,11 @@ export function NotaTable({
                         aria-label={`Jumlah ${i.productName}`}
                         min={0}
                         step={i.packSize}
-                        value={q}
+                        value={String(q)}
+                        onFocus={(e) => e.target.select()} // typing replaces the number instead of adding to it
                         disabled={disabled}
                         onChange={(e) => onChange(key, Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-                        className={`h-10 w-16 rounded-sm border bg-surface px-2 text-right tabular-nums ${q !== i.qty ? "border-danger font-bold" : "border-nota-line"}`}
+                        className={`h-10 w-[4.5rem] rounded-sm border bg-surface px-2 text-right tabular-nums ${q !== i.qty ? "border-danger font-bold" : "border-nota-line"}`}
                       />
                     ) : (
                       <span className="tabular-nums">{angka(q)}</span>

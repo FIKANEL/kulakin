@@ -22,76 +22,81 @@ type UrgentItem = { id: number; name: string; qty: number; unit: string; days: n
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// One place that talks to the API, so every failure becomes a sentence the owner understands.
+async function api<T>(url: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    throw new Error("Koneksi terputus. Cek internet Anda, lalu coba lagi.");
+  }
+  const data = await res.json().catch(() => null);
+  if (res.ok && data) return data as T;
+  if (data?.alreadyDecided) return data as T;
+  if (res.status === 404) throw new Error("Tugas ini sudah tidak ada. Mungkin data demo baru direset dari tab lain.");
+  throw new Error(data?.error ?? "Server sedang bermasalah. Coba lagi sebentar lagi.");
+}
+
 export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { initial: RunState | null; initialGoal: string; urgent: UrgentItem[]; recentRuns: RecentRun[] }) {
   const router = useRouter();
   const [state, setState] = useState<RunState | null>(initial);
   const [goal, setGoal] = useState(initialGoal);
   const [busy, setBusy] = useState(false);
   const [netError, setNetError] = useState<string | null>(null);
-  const driving = useRef(false);
+  const following = useRef(false);
 
   const status = state?.run.status;
+  const runId = initial?.run.id;
 
-  // Advance loop: one request = one model turn. Stops when the run waits for approval or ends.
-  const drive = useCallback(async (runId: number) => {
-    if (driving.current) return;
-    driving.current = true;
+  // Follows the run until it needs the owner or ends. One /advance request = one model turn.
+  const follow = useCallback(async () => {
+    if (!runId || following.current) return;
+    following.current = true;
+    setNetError(null);
     let idle = 0;
     let lastLength = -1;
     try {
+      let data = await api<RunState>(`/api/agent/runs/${runId}`);
       while (true) {
-        const res = await fetch(`/api/agent/runs/${runId}/advance`, { method: "POST" });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
         setState(data);
-        if (data.run.status !== "running") break;
-        // No new step means another tab (or an interrupted request) holds the lock: wait instead of hammering the server.
+        const sending = data.run.status === "awaiting_approval" && !data.approvals.some((a) => a.status === "pending"); // approved in another tab or before a refresh
+        if (data.run.status !== "running" && !sending) break;
+        // No new step means someone else is working on this run: wait instead of hammering the server.
         idle = data.trace.length === lastLength ? idle + 1 : 0;
         lastLength = data.trace.length;
         if (idle > 40) throw new Error("Agen tidak merespons. Coba lanjutkan lagi.");
-        if (idle > 0) await wait(2500);
+        if (idle > 0) await wait(1500);
+        data = await api<RunState>(sending ? `/api/agent/runs/${runId}` : `/api/agent/runs/${runId}/advance`, sending ? undefined : {});
       }
     } catch (e) {
       setNetError(e instanceof Error ? e.message : String(e));
     } finally {
-      driving.current = false;
+      following.current = false;
     }
-  }, []);
+  }, [runId]);
 
   useEffect(() => {
-    // Resume an unfinished run after a page refresh (scheduled, so it runs outside the effect body).
-    if (initial?.run.status !== "running") return;
-    const t = setTimeout(() => void drive(initial.run.id), 0);
+    // Always starts from the server's state: after Back or a refresh the page may hold an old copy.
+    const t = setTimeout(() => void follow(), 0);
     return () => clearTimeout(t);
-  }, [initial, drive]);
+  }, [follow]);
 
   async function start(text: string) {
     if (!text.trim() || busy) return;
     setBusy(true);
     setNetError(null);
     try {
-      const res = await fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: text }) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      setGoal("");
-      window.history.replaceState(null, "", `/asisten?run=${data.runId}`); // no re-render, the loop keeps running
-      const st = await fetch(`/api/agent/runs/${data.runId}`).then((r) => r.json());
-      setState(st);
-      window.scrollTo({ top: 0 });
-      await drive(data.runId);
+      const { runId: id } = await api<{ runId: number }>("/api/agent/runs", { goal: text });
+      router.push(`/asisten?run=${id}`); // the page for this run takes over and follows it
     } catch (e) {
       setNetError(e instanceof Error ? e.message : String(e));
-    } finally {
       setBusy(false);
     }
   }
 
   async function decided() {
-    if (!state) return;
-    setNetError(null);
-    const st = await fetch(`/api/agent/runs/${state.run.id}`).then((r) => r.json());
-    setState(st);
-    if (st.run.status === "running") await drive(state.run.id);
+    await follow();
+    document.getElementById("laporan")?.focus({ preventScroll: true }); // keyboard users land on the result
     router.refresh();
   }
 
@@ -112,7 +117,7 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
         }}
       />
       <button onClick={() => void start(goal)} disabled={busy || goal.trim().length < 3} className={`${primaryButton} mt-2 w-full sm:w-auto`}>
-        Kerjakan
+        {busy ? "Memulai..." : "Kerjakan"}
       </button>
       <p className="mt-5 text-sm text-ink-muted">Atau pakai contoh ini:</p>
       <ul className="mt-1 divide-y divide-line border-y border-line">
@@ -156,23 +161,33 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
   const finished = status === "completed" || status === "failed";
   return (
     <div className="grid items-start gap-6 lg:grid-cols-5">
+      <p className="sr-only" role="status">
+        {RUN_STATUS[status ?? ""]?.[1]}
+      </p>
       <div className="flex flex-col gap-6 lg:col-span-3">
         <Card>
           <div className="flex items-start justify-between gap-3 px-4 pt-3">
-            <p className="text-lg leading-snug font-bold">{state.run.goal}</p>
+            <p className="min-w-0 text-lg leading-snug font-bold wrap-anywhere">{state.run.goal}</p>
             <RunStatusBadge status={state.run.status} />
           </div>
-          <Plan plan={state.run.plan} running={status === "running"} />
+          <Plan plan={state.run.plan} running={status === "running"} failed={status === "failed"} />
         </Card>
 
-        {status === "completed" && state.run.finalMessage && (
+        {status === "completed" && (
           <Card>
-            <CardHeader title="Laporan agen" />
-            <Report text={state.run.finalMessage} />
+            <div id="laporan" tabIndex={-1} className="focus:outline-none">
+              <CardHeader title="Laporan agen" />
+            </div>
+            <OrderFacts orders={state.orders} asked={state.approvals.length > 0} />
+            {state.run.finalMessage ? (
+              <Report text={state.run.finalMessage} />
+            ) : (
+              <p className="px-4 py-3 text-[15px] text-ink-muted">Penjelasan agen tidak tersedia. Catatan pesanan di atas diambil langsung dari data toko.</p>
+            )}
           </Card>
         )}
 
-        {status === "failed" && <ErrorCard message={state.run.errorMessage ?? "Agen berhenti."} note="Pesanan yang belum Anda setujui tidak dikirim. Anda bisa memberi tugas baru." />}
+        {status === "failed" && <ErrorCard message={state.run.errorMessage ?? "Agen berhenti."} note={state.orders.length ? undefined : "Tidak ada pesanan yang dikirim. Anda bisa memberi tugas baru."} />}
 
         {state.approvals.map((a) => (a.status === "pending" ? <PendingApproval key={a.id} card={a} onDecided={decided} /> : <DecidedApproval key={a.id} card={a} />))}
 
@@ -180,14 +195,8 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
           <ErrorCard
             message={netError}
             action={
-              status === "running" ? (
-                <button
-                  onClick={() => {
-                    setNetError(null);
-                    void drive(state.run.id);
-                  }}
-                  className={secondaryButton}
-                >
+              status === "running" || status === "awaiting_approval" ? (
+                <button onClick={() => void follow()} className={secondaryButton}>
                   Lanjutkan
                 </button>
               ) : null
@@ -206,11 +215,31 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
   );
 }
 
+// Written by code from the order records, never by the model.
+function OrderFacts({ orders, asked }: { orders: RunState["orders"]; asked: boolean }) {
+  if (orders.length === 0) return asked ? <p className="border-b border-line px-4 py-3 font-bold">Tidak ada pesanan yang dikirim.</p> : null;
+  return (
+    <ul className="divide-y divide-line border-b border-line">
+      {orders.map((o) => (
+        <li key={o.poNumber} className="flex items-baseline justify-between gap-3 px-4 py-2">
+          <span>
+            <b>{o.supplier}</b> <span className="text-sm text-ink-muted">{o.poNumber}</span>
+            {o.error && <span className="block text-sm text-danger">{o.error}</span>}
+          </span>
+          <span className="shrink-0 text-right tabular-nums">
+            {rupiah(o.total)} <Badge tone={o.status === "sent" ? "ok" : o.status === "failed" ? "danger" : "warn"}>{o.status === "sent" ? "Terkirim" : o.status === "failed" ? "Gagal" : "Diproses"}</Badge>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // The model answers in plain text with "- " lists; show those as a real list.
 function Report({ text }: { text: string }) {
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   return (
-    <div className="space-y-1.5 px-4 py-3 leading-relaxed">
+    <div className="space-y-1.5 px-4 py-3 leading-relaxed wrap-anywhere">
       {lines.map((l, i) =>
         l.startsWith("- ") ? (
           <p key={i} className="relative pl-4 before:absolute before:left-0 before:content-['–']">
@@ -246,9 +275,9 @@ function RunStatusBadge({ status }: { status: string }) {
   return <Badge tone={tone}>{label}</Badge>;
 }
 
-function Plan({ plan, running }: { plan: RunState["run"]["plan"]; running: boolean }) {
+function Plan({ plan, running, failed }: { plan: RunState["run"]["plan"]; running: boolean; failed: boolean }) {
   if (plan.length === 0) {
-    return <p className="px-4 pt-1 pb-3 text-[15px] text-ink-muted">{running ? "Agen sedang menyusun rencana." : "Dijawab langsung, tanpa rencana kerja."}</p>;
+    return <p className="px-4 pt-1 pb-3 text-[15px] text-ink-muted">{running ? "Agen sedang menyusun rencana." : failed ? "Berhenti sebelum rencana selesai disusun." : "Dijawab langsung, tanpa rencana kerja."}</p>;
   }
   return (
     <ol className="px-4 pt-2 pb-3" aria-label="Rencana agen">
@@ -280,15 +309,17 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLElement>(null);
 
-  // The decision is the one thing the owner must not miss, also on a phone.
+  // The decision is the one thing the owner must not miss, also on a phone or with a screen reader.
   useEffect(() => {
     box.current?.scrollIntoView({ block: "nearest" });
+    box.current?.focus({ preventScroll: true });
   }, []);
 
   const total = items.reduce((sum, i) => sum + (qty[itemKey(i)] ?? 0) * i.unitCost, 0);
   const edited = items.some((i) => qty[itemKey(i)] !== i.qty);
   const problem = items.length ? notaProblem(items, qty) : null;
-  const overBudget = card.budget !== undefined && total > card.budget ? total - card.budget : 0;
+  const left = (card.budget ?? 0) - (card.alreadySpent ?? 0);
+  const overBudget = card.budget !== undefined && total > left ? total - left : 0;
 
   async function decide(decision: "approve" | "reject") {
     if (sending) return; // first guard against double clicks; the server is the real guard
@@ -297,11 +328,9 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
     try {
       const body =
         decision === "approve"
-          ? { decision, items: items.length ? items.map((i) => ({ product_id: i.productId, supplier_id: i.supplierId, qty: qty[itemKey(i)] ?? 0 })) : undefined }
-          : { decision, note: note || undefined };
-      const res = await fetch(`/api/agent/actions/${card.id}/decide`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      const data = await res.json();
-      if (!res.ok && !data.alreadyDecided) throw new Error(data.error);
+          ? { decision, shown_total: items.length ? total : undefined, items: items.length ? items.map((i) => ({ product_id: i.productId, supplier_id: i.supplierId, qty: qty[itemKey(i)] ?? 0 })) : undefined }
+          : { decision, note: note.trim() || undefined };
+      await api(`/api/agent/actions/${card.id}/decide`, body);
       await onDecided();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -310,10 +339,10 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
   }
 
   return (
-    <section ref={box} className="scroll-mt-28 border border-nota-line bg-nota" aria-label="Persetujuan diperlukan">
+    <section ref={box} tabIndex={-1} className="scroll-mt-28 border border-nota-line bg-nota focus:outline-none" aria-label="Persetujuan diperlukan">
       <div className="px-3 pt-3 pb-3 sm:px-4">
         <h2 className="text-xl font-bold text-accent-strong">{items.length ? "Nota pesanan, menunggu persetujuan Anda" : `${TOOL_LABEL[card.toolName] ?? card.toolName}, menunggu persetujuan Anda`}</h2>
-        <p className="mt-1.5 leading-relaxed">{card.reason}</p>
+        <p className="mt-1.5 leading-relaxed wrap-anywhere">{card.reason}</p>
         {card.lostSales && !edited && card.lostSales.without > card.lostSales.with && (
           <p className="mt-2 text-[15px]">
             Perkiraan penjualan hilang minggu ini turun dari <b>{rupiah(card.lostSales.without)}</b> menjadi <b>{rupiah(card.lostSales.with)}</b>.
@@ -321,13 +350,16 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
         )}
       </div>
 
-      {items.length > 0 && <NotaTable items={items} qty={qty} disabled={sending} onChange={(k, v) => setQty({ ...qty, [k]: v })} />}
+      {items.length > 0 && <NotaTable items={items} qty={qty} disabled={sending} onChange={(k, v) => {
+        setError(null);
+        setQty({ ...qty, [k]: v });
+      }} />}
       {card.message && <p className="border-y-2 border-accent bg-surface px-4 py-3 whitespace-pre-line">{card.message}</p>}
 
       <div className="px-3 py-3 sm:px-4">
         {card.budget !== undefined && (
           <p className={`text-[15px] ${overBudget ? "font-bold text-danger" : "text-ink-muted"}`}>
-            {overBudget ? `Lebih ${rupiah(overBudget)} dari budget ${rupiah(card.budget)}. Boleh dilanjutkan kalau memang mau.` : `Budget ${rupiah(card.budget)}, sisa ${rupiah(card.budget - total)}.`}
+            {overBudget ? `Lebih ${rupiah(overBudget)} dari budget ${rupiah(card.budget)}. Boleh dilanjutkan kalau memang mau.` : `Budget ${rupiah(card.budget)}, ${card.alreadySpent ? `sudah dipesan ${rupiah(card.alreadySpent)}, ` : ""}sisa ${rupiah(left - total)}.`}
           </p>
         )}
         {(problem || error) && (
@@ -341,7 +373,7 @@ function PendingApproval({ card, onDecided }: { card: ApprovalCard; onDecided: (
             <label htmlFor={`note-${card.id}`} className="text-[15px]">
               Alasan menolak, boleh dikosongkan
             </label>
-            <input id={`note-${card.id}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className="mt-1 h-11 w-full rounded border border-nota-line bg-surface px-3" />
+            <input id={`note-${card.id}`} autoFocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className="mt-1 h-11 w-full rounded border border-nota-line bg-surface px-3" />
             <div className="mt-3 flex flex-wrap gap-2">
               <button onClick={() => void decide("reject")} disabled={sending} className="min-h-11 rounded bg-danger px-4 font-bold text-white disabled:opacity-60">
                 {sending ? "Menolak..." : "Tolak pesanan"}
@@ -372,11 +404,12 @@ function DecidedApproval({ card }: { card: ApprovalCard }) {
   const items = card.items ?? [];
   const rejected = card.status === "rejected";
   const failed = card.status === "failed";
+  const partial = card.status === "partial";
   return (
     <section className="border border-nota-line bg-nota" aria-label="Pesanan yang sudah diputuskan">
       <div className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4">
         <h2 className="text-lg font-bold text-accent-strong">{items.length ? "Nota pesanan" : TOOL_LABEL[card.toolName]}</h2>
-        <Stamp text={rejected ? "Ditolak" : failed ? "Gagal kirim" : card.status === "approved" ? "Disetujui" : "Terkirim"} tone={rejected || failed ? "danger" : "ok"} />
+        <Stamp text={rejected ? "Ditolak" : failed ? "Gagal kirim" : partial ? "Terkirim sebagian" : card.status === "approved" ? "Disetujui" : "Terkirim"} tone={rejected || failed || partial ? "danger" : "ok"} />
       </div>
       {items.length > 0 && <NotaTable items={items} qty={Object.fromEntries(items.map((i) => [itemKey(i), i.qty]))} />}
       {card.message && <p className="border-t-2 border-accent bg-surface px-4 py-3 whitespace-pre-line">{card.message}</p>}

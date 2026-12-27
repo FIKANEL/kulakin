@@ -216,10 +216,7 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
       .where(eq(s.agentRuns.id, runId));
 
     if (result.toolCalls.length === 0) {
-      // The model sometimes forgets to tick a step. Close open ones, so a finished task never shows work in progress.
-      const refused = steps.some((st) => st.kind === "approval_decision" && (st.payload as { decision?: string }).decision === "reject");
-      const [{ plan }] = await db.select({ plan: s.agentRuns.plan }).from(s.agentRuns).where(eq(s.agentRuns.id, runId));
-      await db.update(s.agentRuns).set({ plan: settlePlan(plan, refused) }).where(eq(s.agentRuns.id, runId));
+      await closePlan(runId, steps);
       if (contradicts(result.text ?? "", await getOrderFacts(runId))) {
         await addStep(runId, { kind: "error", payload: { message: "Penjelasan agen tidak ditampilkan karena tidak cocok dengan catatan pesanan." } });
         return finish(runId, { status: "completed", finalMessage: null });
@@ -242,9 +239,19 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
       .from(s.actionRequests)
       .where(and(eq(s.actionRequests.runId, runId), ne(s.actionRequests.status, "pending")))
       .limit(1);
-    if (e instanceof LlmError && decided.length) return finish(runId, { status: "completed", finalMessage: null });
+    if (e instanceof LlmError && decided.length) {
+      await closePlan(runId, await db.select().from(s.agentSteps).where(eq(s.agentSteps.runId, runId)));
+      return finish(runId, { status: "completed", finalMessage: null });
+    }
     return finish(runId, { status: "failed", errorMessage: msg });
   }
+}
+
+// The model sometimes forgets to tick a step. Close open ones, so a finished task never shows work in progress.
+async function closePlan(runId: number, steps: (typeof s.agentSteps.$inferSelect)[]) {
+  const refused = steps.some((st) => st.kind === "approval_decision" && (st.payload as { decision?: string }).decision === "reject");
+  const [{ plan }] = await db.select({ plan: s.agentRuns.plan }).from(s.agentRuns).where(eq(s.agentRuns.id, runId));
+  await db.update(s.agentRuns).set({ plan: settlePlan(plan, refused) }).where(eq(s.agentRuns.id, runId));
 }
 
 // A step still "in_progress" was started. It is done, unless it is the last thing the agent tried and the owner said no.
