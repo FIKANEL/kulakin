@@ -201,8 +201,8 @@ function emptyReason(input: { products: PlannerProduct[]; onlyProductIds?: numbe
 // Plain words for the owner; the numbers behind it are in combinationsChecked and combinationsBelowMinOrder.
 function choiceText(best: Basket | null) {
   if (!best) return "";
-  const names = best.suppliers.map((x) => x.supplierName).join(" dan ");
-  return `${names} dipilih karena minimum order-nya tercapai dan pilihan ini paling sedikit menyisakan rak kosong minggu ini.`;
+  const names = new Intl.ListFormat("id-ID", { type: "conjunction" }).format(best.suppliers.map((x) => x.supplierName));
+  return `${names} dipilih karena minimum order-nya tercapai. Dari kombinasi supplier yang dicoba, ini yang paling sedikit menyisakan rak kosong minggu ini.`;
 }
 
 export function urgencyOf(available: number, daysOfCover: number | null): Urgency {

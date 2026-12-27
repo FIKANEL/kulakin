@@ -36,7 +36,7 @@ export default async function SummaryPage() {
     <>
       <section className="flex flex-col gap-5 border-b-2 border-accent pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-[15px] text-ink-muted">Kalau minggu ini tidak kulakan, penjualan yang hilang karena stok kosong kira-kira</h1>
+          <h1 className="text-[15px] text-ink-muted">{inventory.some((r) => r.incomingQty > 0) ? "Sesudah pesanan yang sudah dikirim, penjualan" : "Kalau minggu ini tidak kulakan, penjualan"} yang hilang karena stok kosong kira-kira</h1>
           <p className="mt-1 text-4xl font-extrabold tabular-nums sm:text-5xl">{rupiah(lost)}</p>
           <p className="mt-2 max-w-xl text-[15px] text-ink-muted">
             Nilai omzet, belum dikurangi modal. Dihitung dari rata-rata penjualan 4 minggu dikurangi stok dan pesanan yang sedang dikirim. {critical.length} barang habis dalam 3 hari
