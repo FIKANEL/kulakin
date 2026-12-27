@@ -70,6 +70,12 @@ function openCalls(steps: (typeof s.agentSteps.$inferSelect)[]) {
   return calls.filter((c) => !done.has(c.id));
 }
 
+// Our own messages are written for the owner; database errors would show SQL, so they get a general text.
+export function toolError(e: unknown) {
+  const msg = e instanceof Error ? e.message : String(e);
+  return msg.startsWith("Failed query") ? "Gangguan database. Coba lagi." : msg;
+}
+
 async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const t = new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error(`Tool timeout setelah ${ms / 1000} detik`)), ms)));
@@ -137,7 +143,7 @@ async function handleCall(run: typeof s.agentRuns.$inferSelect, call: ToolCall, 
         kind: "tool_result",
         toolName: call.name,
         callId: call.id,
-        payload: { output: { error: e instanceof Error ? e.message : String(e) } },
+        payload: { output: { error: toolError(e) } },
       });
       return "done";
     }
@@ -149,7 +155,7 @@ async function handleCall(run: typeof s.agentRuns.$inferSelect, call: ToolCall, 
     output = await withTimeout(tool.run(ctx, parsed.data), TOOL_TIMEOUT_MS);
   } catch (e) {
     // Tool errors are returned to the model as data, never crash the run.
-    output = { error: e instanceof Error ? e.message : String(e) };
+    output = { error: toolError(e) };
   }
   await addStep(run.id, { kind: "tool_result", toolName: call.name, callId: call.id, payload: { output }, durationMs: Date.now() - started });
   return "done";
@@ -159,11 +165,32 @@ async function finish(runId: number, patch: Partial<typeof s.agentRuns.$inferIns
   await db.update(s.agentRuns).set({ ...patch, lockedUntil: null, updatedAt: new Date() }).where(eq(s.agentRuns.id, runId));
 }
 
+export async function stopRun(runId: number, message: string) {
+  await finish(runId, { status: "failed", errorMessage: message });
+}
+
+// The server stopped between "approved" and "sent" (a restart, a crash). Nobody will finish that order anymore,
+// so after a minute it is closed as failed with a clear warning, and the owner decides again.
+async function closeInterrupted(runId: number) {
+  const cut = await db
+    .update(s.actionRequests)
+    .set({ status: "failed" })
+    .where(and(eq(s.actionRequests.runId, runId), eq(s.actionRequests.status, "approved"), lt(s.actionRequests.decidedAt, sql`now() - interval '60 seconds'`)))
+    .returning();
+  for (const r of cut) {
+    const error = "Terputus saat mengirim. Tanyakan ke supplier dulu sebelum memesan lagi.";
+    await db.update(s.purchaseOrders).set({ status: "failed", errorMessage: error }).where(and(eq(s.purchaseOrders.actionRequestId, r.id), eq(s.purchaseOrders.status, "sending")));
+    await addStep(runId, { kind: "tool_result", toolName: r.toolName, callId: r.callId, payload: { output: { ok: false, error } } });
+    await finish(runId, { status: "running" });
+  }
+}
+
 /**
  * Advance a run by one model turn.
  * Returns quickly when the run is not in `running` state or another request holds the lock.
  */
 export async function advanceRun(runId: number, baseUrl: string): Promise<void> {
+  await closeInterrupted(runId);
   // Lock: only one request may advance a run at a time (double clicks, two tabs).
   const [run] = await db
     .update(s.agentRuns)
@@ -231,7 +258,9 @@ export async function advanceRun(runId: number, baseUrl: string): Promise<void> 
     return finish(runId, { status: gated ? "awaiting_approval" : "running" });
   } catch (e) {
     const msg = e instanceof LlmError ? e.message : "Terjadi gangguan di server. Coba beri tugas lagi.";
-    if (!(e instanceof LlmError)) console.error("[agent]", e);
+    if (!(e instanceof LlmError)) console.error(`[agent] run ${runId}:`, e instanceof Error ? (e.cause ?? e.name) : "unknown error");
+    const [exists] = await db.select({ id: s.agentRuns.id }).from(s.agentRuns).where(eq(s.agentRuns.id, runId));
+    if (!exists) return; // the demo store was reset meanwhile
     await addStep(runId, { kind: "error", payload: { message: msg } });
     // The owner already decided, only the closing words are missing: the task is done and the order facts are shown.
     const decided = await db

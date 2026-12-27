@@ -8,13 +8,14 @@
 //             the runner turns it into an approval request and waits for the owner.
 import { z } from "zod";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { createHmac } from "node:crypto";
+import { createHash } from "node:crypto";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getInventory, getSalesSummary, getSupplierPrices } from "@/lib/store-data";
 import { planPurchase, type Draft } from "@/lib/purchase-planner";
 import { MAX_BUDGET, ownerBudget } from "@/lib/budget";
 import { rupiah } from "@/lib/format";
+import { sign } from "@/lib/secret";
 
 export type RiskClass = "META" | "READ" | "COMPUTE" | "WRITE";
 
@@ -23,7 +24,6 @@ export type ToolContext = {
   userId: number;
   runId: number;
   baseUrl: string; // where the mock supplier API lives
-  idempotencyKey?: string; // set for WRITE executions
   actionRequestId?: number; // set for WRITE executions
 };
 
@@ -341,14 +341,10 @@ export function sameItems(a: OrderItem[], b: OrderItem[]) {
   return text(a) === text(b);
 }
 
-export function signWebhook(body: string) {
-  return createHmac("sha256", process.env.AUTH_SECRET ?? "dev").update(body).digest("hex");
-}
-
 async function sendOrder(baseUrl: string, idempotencyKey: string, body: string) {
   const res = await fetch(`${baseUrl}/api/mock-supplier/orders`, {
     method: "POST",
-    headers: { "content-type": "application/json", "idempotency-key": idempotencyKey, "x-signature": signWebhook(body) },
+    headers: { "content-type": "application/json", "idempotency-key": idempotencyKey, "x-signature": sign("webhook", `${idempotencyKey}.${body}`) },
     body,
     signal: AbortSignal.timeout(5000),
   });
@@ -405,17 +401,18 @@ const submitPurchaseOrder = defineTool({
         items: lines.map((l) => ({ product_id: l.product_id, name: l.productName, qty: l.qty, unit_cost: l.unitCost })),
         total: subtotal,
       });
-      const key = `${ctx.idempotencyKey ?? `run${ctx.runId}`}:sup${supplierId}`;
+      // Same task + same supplier + same goods = same key. If the supplier got the order but its answer was lost,
+      // sending that order again returns the first one instead of creating a second.
+      const goods = lines.map((l) => `${l.product_id}x${l.qty}`).sort().join();
+      const key = `run${ctx.runId}:sup${supplierId}:${createHash("sha256").update(goods).digest("hex").slice(0, 16)}`;
       try {
-        // A lost answer does not mean a lost order: ask once more with the same key, and the supplier
-        // returns the first order instead of creating a second one.
         const data = await sendOrder(ctx.baseUrl, key, body).catch(() => sendOrder(ctx.baseUrl, key, body));
 
         await db.update(s.purchaseOrders).set({ status: "sent", supplierRef: data.supplier_ref }).where(eq(s.purchaseOrders.id, po.id));
         await db.insert(s.expenses).values({ storeId: ctx.storeId, poId: po.id, category: "kulakan", amount: subtotal, note: `PO-${String(po.id).padStart(4, "0")} ke ${lines[0].supplierName}` });
         results.push({ supplier: lines[0].supplierName, poNumber: `PO-${String(po.id).padStart(4, "0")}`, status: "sent", total: subtotal, supplierRef: data.supplier_ref });
       } catch (e) {
-        const msg = e instanceof Error ? (e.name === "TimeoutError" || e.name === "TypeError" ? "Supplier tidak merespons" : e.message) : String(e);
+        const msg = e instanceof Error ? (e.name === "TimeoutError" || e.name === "TypeError" ? "Supplier tidak menjawab. Pesanan mungkin sudah masuk, tanyakan dulu sebelum memesan lagi." : e.message) : String(e);
         await db.update(s.purchaseOrders).set({ status: "failed", errorMessage: msg }).where(eq(s.purchaseOrders.id, po.id));
         results.push({ supplier: lines[0].supplierName, poNumber: `PO-${String(po.id).padStart(4, "0")}`, status: "failed", total: subtotal, error: msg });
       }
@@ -483,4 +480,4 @@ export function toolSpecs() {
   }));
 }
 
-export { pricePoItems, poItemsSchema };
+export { pricePoItems };

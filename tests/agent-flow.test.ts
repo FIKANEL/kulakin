@@ -142,15 +142,18 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
   });
 
   it("6b. mock supplier is idempotent and rejects unsigned webhooks", async () => {
-    const { signWebhook } = await import("@/lib/agent/tools");
-    const body = JSON.stringify({ supplier_id: 1, po_number: "PO-TEST", items: [], total: 1_000_000 });
-    const send = (sig: string) =>
-      fetch(`${server.baseUrl}/api/mock-supplier/orders`, { method: "POST", headers: { "idempotency-key": "k1", "x-signature": sig, "content-type": "application/json" }, body });
-    expect((await send("bad")).status).toBe(401);
-    const r1 = await (await send(signWebhook(body))).json();
-    const r2 = await (await send(signWebhook(body))).json();
+    const { sign } = await import("@/lib/secret");
+    await startRestock(1_500_000);
+    const body = JSON.stringify({ po_number: "PO-T", supplier_id: 1, items: [], total: 400000 });
+    const send = (key: string, signature: string) =>
+      fetch(`${server.baseUrl}/api/mock-supplier/orders`, { method: "POST", headers: { "idempotency-key": key, "x-signature": signature }, body });
+    const good = sign("webhook", `same-key.${body}`);
+    const r1 = await (await send("same-key", good)).json();
+    const r2 = await (await send("same-key", good)).json();
     expect(r2.supplier_ref).toBe(r1.supplier_ref);
-    expect(r2.duplicate).toBe(true);
+    expect((await send("same-key", "wrong")).status).toBe(401);
+    expect((await send("other-key", good)).status).toBe(401); // a copied webhook cannot become a second order
+    expect(await count(s.supplierInbox)).toBe(1);
   });
 
   it("7. out-of-scope request: agent answers without any action", async () => {

@@ -83,7 +83,6 @@ export type ProductTrend = {
   unitsLast4w: number;
   unitsPrev4w: number;
   changePct: number | null;
-  revenueLast4w: number;
 };
 
 export async function getSalesSummary(storeId: number, weeks = 4) {
@@ -106,11 +105,10 @@ export async function getSalesSummary(storeId: number, weeks = 4) {
 
   const mid = addDays(today, -28);
   const prevStart = addDays(today, -56);
-  const perProduct = await db.execute<{ id: number; name: string; last: number; prev: number; rev: number }>(sql`
+  const perProduct = await db.execute<{ id: number; name: string; last: number; prev: number }>(sql`
     select p.id, p.name,
       coalesce(sum(case when sa.day >= ${mid} then sa.qty end), 0)::int as last,
-      coalesce(sum(case when sa.day < ${mid} then sa.qty end), 0)::int as prev,
-      coalesce(sum(case when sa.day >= ${mid} then sa.qty * sa.unit_price end), 0)::bigint as rev
+      coalesce(sum(case when sa.day < ${mid} then sa.qty end), 0)::int as prev
     from ${s.products} p left join ${s.sales} sa on sa.product_id = p.id and sa.day >= ${prevStart}
     where p.store_id = ${storeId}
     group by p.id, p.name`);
@@ -121,7 +119,6 @@ export async function getSalesSummary(storeId: number, weeks = 4) {
     unitsLast4w: Number(r.last),
     unitsPrev4w: Number(r.prev),
     changePct: Number(r.prev) > 0 ? Math.round(((Number(r.last) - Number(r.prev)) / Number(r.prev)) * 100) : null,
-    revenueLast4w: Number(r.rev),
   }));
 
   const byUnits = [...trends].sort((a, b) => b.unitsLast4w - a.unitsLast4w);
@@ -129,7 +126,6 @@ export async function getSalesSummary(storeId: number, weeks = 4) {
     weeklyTotals,
     topSellers: byUnits.slice(0, 8),
     slowMovers: [...trends].sort((a, b) => a.unitsLast4w - b.unitsLast4w).slice(0, 8),
-    allProducts: trends,
   };
 }
 

@@ -64,9 +64,9 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
         // No new step means someone else is working on this run: wait instead of hammering the server.
         idle = data.trace.length === lastLength ? idle + 1 : 0;
         lastLength = data.trace.length;
-        if (idle > 40) throw new Error("Agen tidak merespons. Coba lanjutkan lagi.");
+        if (idle > 60) throw new Error("Agen tidak merespons. Coba lanjutkan lagi.");
         if (idle > 0) await wait(1500);
-        data = await api<RunState>(sending ? `/api/agent/runs/${runId}` : `/api/agent/runs/${runId}/advance`, sending ? undefined : {});
+        data = await api<RunState>(`/api/agent/runs/${runId}/advance`, {});
       }
     } catch (e) {
       setNetError(e instanceof Error ? e.message : String(e));

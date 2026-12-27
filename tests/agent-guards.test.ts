@@ -176,6 +176,40 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
     expect(await requests()).toHaveLength(0);
   });
 
+  it("a server that died while sending does not block the store forever", async () => {
+    const { advanceRun } = await import("@/lib/agent/runner");
+    const run = await play([draft(1_500_000), submitDraft, () => ({ text: "Pesanan gagal dikirim." })]);
+    const [req] = await requests();
+    // What a crash leaves behind: approved, one order still "sending", nobody working on it.
+    await db.update(s.actionRequests).set({ status: "approved", decidedAt: new Date(Date.now() - 120_000) }).where(eq(s.actionRequests.id, req.id));
+    await db.insert(s.purchaseOrders).values({ storeId: ids.storeId, supplierId: 1, actionRequestId: req.id, status: "sending", total: 500_000 });
+    await advanceRun(run.id, server.baseUrl);
+    const state = await getRunState(run.id, ids.storeId);
+    expect(state!.run.status).toBe("completed");
+    expect(state!.orders[0]).toMatchObject({ status: "failed" });
+    expect(state!.orders[0].error).toContain("Terputus");
+  });
+
+  it("the supplier got the order but the answer was lost: ordering it again does not double it", async () => {
+    const run = await play([draft(1_500_000), submitDraft, submitDraft, () => ({ text: "Selesai." })]);
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (...args) => {
+      await realFetch(...args);
+      throw new TypeError("connection lost");
+    };
+    try {
+      const [first] = await requests();
+      await approve(first.id);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    const before = await db.select().from(s.supplierInbox);
+    expect((await driveRun(run.id, server.baseUrl)).status).toBe("awaiting_approval");
+    await approve((await requests())[1].id);
+    expect(await db.select().from(s.supplierInbox)).toHaveLength(before.length);
+    expect((await getRunState(run.id, ids.storeId))!.orders.filter((o) => o.status === "sent")).toHaveLength(before.length);
+  });
+
   it("two tabs cannot start two tasks at once", async () => {
     setProviderForTests(scriptedProvider([() => ({ text: "Halo." })]));
     const both = await Promise.allSettled([createRun({ ...ids, goal: GOAL }), createRun({ ...ids, goal: GOAL })]);
@@ -197,4 +231,16 @@ describe("contradicts: closing text against the order facts", () => {
     ["Pesanan ke A terkirim. Pesanan ke B gagal terkirim.", [sent, failed], false],
     ["Pesanan menunggu persetujuan Anda.", [sent], true],
   ] as [string, OrderFact[], boolean][])("%s", (text, facts, expected) => expect(contradicts(text, facts)).toBe(expected));
+});
+
+describe("session cookie", async () => {
+  const { signSession, verifySession } = await import("@/lib/auth").catch(() => ({ signSession: null, verifySession: null }));
+  it.skipIf(!signSession)("accepts its own cookie and refuses a changed or expired one", () => {
+    const token = signSession!(7);
+    expect(verifySession!(token)).toBe(7);
+    expect(verifySession!(token.replace(/^7/, "8"))).toBeNull();
+    const [id, expires, sig] = token.split(".");
+    expect(verifySession!(`${id}.${Number(expires) + 1}.${sig}`)).toBeNull();
+    expect(verifySession!(undefined)).toBeNull();
+  });
 });

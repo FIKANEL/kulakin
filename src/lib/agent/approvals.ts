@@ -6,7 +6,7 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getTool, pricePoItems, sameItems, type OrderItem } from "./tools";
 import { rupiah } from "@/lib/format";
-import { addStep } from "./runner";
+import { addStep, toolError } from "./runner";
 
 export type Decision =
   | // shownTotal = the amount on the order form the owner clicked on
@@ -43,7 +43,7 @@ export async function decideAction(requestId: number, userId: number, storeId: n
     if (!parsed.success) return { ok: false, error: "Jumlah tidak valid. Paling banyak 10.000 per barang." };
     finalArgs = parsed.data as Record<string, unknown>;
     // Same rules as before asking: an order that breaks them stays pending so the owner can fix it.
-    const problem = await tool.check?.({ storeId, userId, runId: req.r.runId, baseUrl }, finalArgs as never);
+    const problem = await tool.check?.({ storeId, userId, runId: req.r.runId, baseUrl }, finalArgs as never).catch((e: unknown) => toolError(e));
     if (problem) return { ok: false, error: problem };
     if (req.r.toolName === "submit_purchase_order") {
       total = (await pricePoItems(storeId, (finalArgs as { items: OrderItem[] }).items)).total;
@@ -91,12 +91,12 @@ export async function decideAction(requestId: number, userId: number, storeId: n
   } else {
     try {
       output = await tool.run(
-        { storeId, userId, runId, baseUrl, idempotencyKey: claimed.idempotencyKey, actionRequestId: requestId },
+        { storeId, userId, runId, baseUrl, actionRequestId: requestId },
         finalArgs as never,
       );
       if (edited) output = { ...(output as object), note: "Pemilik mengubah jumlah sebelum menyetujui; yang dikirim adalah versi editan." };
     } catch (e) {
-      output = { ok: false, error: e instanceof Error ? e.message : String(e) };
+      output = { ok: false, error: toolError(e) };
     }
     const out = output as { ok?: boolean; totalSent?: number };
     const status = out.ok !== false ? "executed" : out.totalSent ? "partial" : "failed";
