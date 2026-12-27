@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import { stockStatus, getInventory, getSalesSummary, getRecentPurchaseOrders, getExpensesSince } from "@/lib/store-data";
+import { getInventory, getSalesSummary, getRecentPurchaseOrders, getExpensesSince } from "@/lib/store-data";
 import { lostSalesNext7Days } from "@/lib/purchase-planner";
 import { angka, daysText, rupiah, formatWib, todayWib } from "@/lib/format";
 import { resetDemo } from "@/app/actions";
@@ -22,10 +22,9 @@ export default async function SummaryPage() {
   ]);
 
   const low = inventory
-    .map((r) => ({ ...r, need: stockStatus(r.qty + r.incomingQty, r.minStock, r.daysWithIncoming) })) // what is on its way counts
-    .filter((r) => r.need === "habis" || r.need === "kritis" || r.need === "menipis")
+    .filter((r) => r.status === "habis" || r.status === "kritis" || r.status === "menipis")
     .sort((a, b) => (a.daysWithIncoming ?? 999) - (b.daysWithIncoming ?? 999));
-  const critical = low.filter((r) => r.need !== "menipis");
+  const critical = low.filter((r) => r.status !== "menipis");
   const slow = inventory.filter((r) => r.status === "berlebih");
   const slowValue = slow.reduce((sum, r) => sum + r.qty * r.sellPrice, 0);
   // weeklyTotals is oldest first, so the last entry is the last 7 days.
@@ -80,9 +79,9 @@ export default async function SummaryPage() {
                     {r.incomingQty > 0 && <span className="block text-sm text-ink-muted">+{angka(r.incomingQty)} dipesan</span>}
                   </td>
                   <td className={`${tdNum} hidden xl:table-cell`}>{angka(r.avgWeeklySales)}</td>
-                  <td className={`${tdNum} ${r.need === "menipis" ? "" : "font-bold text-danger"}`}>{daysText(r.daysWithIncoming)}</td>
+                  <td className={`${tdNum} ${r.status === "menipis" ? "" : "font-bold text-danger"}`}>{daysText(r.daysWithIncoming)}</td>
                   <td className={`${td} hidden sm:table-cell`}>
-                    <StockBadge status={r.need} />
+                    <StockBadge status={r.status} />
                   </td>
                 </tr>
               ))}

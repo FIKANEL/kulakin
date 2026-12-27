@@ -21,7 +21,7 @@ export type InventoryRow = {
   avgWeeklySales: number; // average of the last 4 weeks
   daysOfCover: number | null; // how many days current stock lasts; null = no recent sales
   daysWithIncoming: number | null; // the same, counting what is already ordered
-  status: StockStatus;
+  status: StockStatus; // counts what is already ordered
 };
 
 export function stockStatus(qty: number, minStock: number, daysOfCover: number | null): StockStatus {
@@ -55,9 +55,11 @@ export async function getInventory(storeId: number): Promise<InventoryRow[]> {
     .orderBy(s.products.name);
 
   return rows.map((r) => {
+    const available = r.qty + r.incoming; // goods on their way count, so every page tells the same story
     const avgWeeklySales = Math.round((r.sold4w / 4) * 10) / 10;
     const daily = avgWeeklySales / 7;
     const daysOfCover = daily > 0 ? Math.round((r.qty / daily) * 10) / 10 : null;
+    const daysWithIncoming = daily > 0 ? Math.round((available / daily) * 10) / 10 : null;
     return {
       productId: r.productId,
       sku: r.sku,
@@ -70,8 +72,8 @@ export async function getInventory(storeId: number): Promise<InventoryRow[]> {
       minStock: r.minStock,
       avgWeeklySales,
       daysOfCover,
-      daysWithIncoming: daily > 0 ? Math.round(((r.qty + r.incoming) / daily) * 10) / 10 : null,
-      status: stockStatus(r.qty, r.minStock, daysOfCover),
+      daysWithIncoming,
+      status: stockStatus(available, r.minStock, daysWithIncoming),
     };
   });
 }

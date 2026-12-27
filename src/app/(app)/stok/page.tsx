@@ -26,7 +26,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
 
   return (
     <>
-      <PageHeader title="Stok" description="Kritis berarti habis dalam 3 hari, menipis dalam 7 hari, berlebih kalau cukup lebih dari 6 minggu." />
+      <PageHeader title="Stok" description="Kritis berarti habis dalam 3 hari, menipis dalam 7 hari, berlebih kalau cukup lebih dari 6 minggu. Barang yang sudah dipesan ikut dihitung." />
       <div className="mb-4 flex flex-wrap gap-1.5">
         {FILTERS.map((f) => {
           const count = f.key === "semua" ? all.length : all.filter((r) => r.status === f.key).length;
@@ -73,7 +73,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stok">) {
               </td>
               <td className={`${tdNum} hidden xl:table-cell`}>{angka(r.minStock)}</td>
               <td className={`${tdNum} hidden lg:table-cell`}>{angka(r.avgWeeklySales)}</td>
-              <td className={tdNum}>{daysText(r.daysOfCover)}</td>
+              <td className={tdNum}>{daysText(r.daysWithIncoming)}</td>
               <td className={`${tdNum} hidden lg:table-cell`}>{rupiah(r.sellPrice)}</td>
               <td className={`${td} hidden sm:table-cell`}>
                 <StockBadge status={r.status} />
