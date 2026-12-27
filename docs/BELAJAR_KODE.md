@@ -230,7 +230,7 @@ Kenapa semua kombinasi supplier dicoba? Versi kedua memilih supplier termurah pe
 
 Kenapa lama kirim dihitung? Barang yang habis besok tidak tertolong oleh supplier yang kirim 2 hari. Versi sebelumnya menganggap barang tiba seketika.
 
-Batasnya, supaya jujur kalau ditanya: di dalam satu kombinasi, pembagian budgetnya *greedy* (urut dari yang paling cepat habis), bukan optimasi matematis penuh. Perkiraan penjualan hilang memakai rata-rata 4 minggu, belum memperhitungkan hari raya.
+Batasnya, supaya jujur kalau ditanya: di dalam satu kombinasi, pembagian budgetnya *greedy* (urut dari yang paling cepat habis), bukan optimasi matematis penuh. Contoh nyatanya: di budget Rp 1.500.000, mengubah minyak jadi 6, telur 10, beras 5, dan kopi 12 menurunkan perkiraan penjualan hilang dari Rp 1.093.700 menjadi Rp 861.700. Perkiraan penjualan hilang memakai rata-rata 4 minggu, belum memperhitungkan hari raya.
 
 Kenapa tidak biarkan Gemini yang menghitung? Model bahasa bisa salah aritmetika dan jawabannya bisa berbeda tiap kali. Untuk uang, kita butuh hasil yang **pasti dan bisa dites**. Pembagiannya: Gemini memutuskan *kapan* menghitung dan *menjelaskan* hasilnya, sedangkan algoritma yang *menghitung*.
 
