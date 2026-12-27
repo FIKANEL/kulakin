@@ -1,7 +1,7 @@
 // Demo data. Every visitor gets a private copy of the same store, so two people trying the demo
 // at the same time never see or block each other.
-// Why deterministic: every copy and every reset has the same numbers, so the video and the live final behave the same.
-// Sales dates are relative to "today" (WIB), so the data always looks current.
+// Why deterministic: every copy, every reset and every day has the same numbers, so the poster, the video
+// and the live final all match. Sales dates are relative to "today" (WIB), so the data always looks current.
 import { eq, inArray, lt, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { Db } from "./index";
@@ -22,6 +22,7 @@ function rng(seed: number) {
 
 const round50 = (n: number) => Math.round(n / 50) * 50;
 export const SALES_WEEKS = 10;
+const PATTERN_DAY = "2026-12-23"; // the day the screenshots were taken
 
 export type SeedOptions = { withInjectionSample?: boolean };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -121,11 +122,12 @@ async function fillStore(tx: Tx, storeId: number, opts: SeedOptions = {}) {
     const sp = SEED_PRODUCTS[i];
     for (let d = days; d >= 1; d--) {
       const day = addDays(today, -d);
+      const pattern = addDays(PATTERN_DAY, -d); // weekend and payday effects come from fixed dates, not from today
       const progress = (days - d) / days; // 0 → 1
       const trendFactor = 1 + (sp.trend - 1) * progress * 2;
-      const weekday = new Date(day + "T00:00:00Z").getUTCDay();
+      const weekday = new Date(pattern + "T00:00:00Z").getUTCDay();
       const weekendFactor = weekday === 0 || weekday === 6 ? 1.25 : 0.9;
-      const paydayFactor = Number(day.slice(8)) <= 7 ? 1.12 : 0.97; // busier in the first week of the month
+      const paydayFactor = Number(pattern.slice(8)) <= 7 ? 1.12 : 0.97; // busier in the first week of the month
       const mean = (sp.weekly / 7) * trendFactor * weekendFactor * paydayFactor;
       // Rounding up by chance keeps slow items realistic: 0.2 per day becomes one sale every ~5 days, not zero.
       const qty = Math.floor(mean * (0.6 + rand() * 0.8) + rand());

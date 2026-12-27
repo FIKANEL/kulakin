@@ -194,6 +194,14 @@ describe.skipIf(!hasDb)("agent flow (test scenarios 1-9)", async () => {
     expect((await db.select({ n: sql<number>`count(*)::int` }).from(s.products))[0].n).toBe(40);
   });
 
+  it("the demo store shows the same numbers on every date (they are printed on the poster)", async () => {
+    const { getInventory, getSalesSummary } = await import("@/lib/store-data");
+    const { lostSalesNext7Days } = await import("@/lib/purchase-planner");
+    expect(lostSalesNext7Days(await getInventory(ids.storeId), new Map())).toBe(7_812_000);
+    expect((await getSalesSummary(ids.storeId, 10)).weeklyTotals.at(-1)!.revenue).toBe(12_872_900);
+    expect((await startRestock(1_500_000)).req.impactRupiah).toBe(1_499_250);
+  });
+
   it("every PO meets the supplier's minimum order", async () => {
     for (const budget of [400_000, 1_500_000, 3_000_000]) {
       ids = await wipeAndSeed(db);
