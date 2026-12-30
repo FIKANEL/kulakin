@@ -10,6 +10,7 @@ export function QtyInput({ label, value, changed, disabled, onChange }: { label:
       inputMode="numeric"
       autoComplete="off"
       aria-label={label}
+      data-typing="qty"
       value={text}
       disabled={disabled}
       onFocus={(e) => e.target.select()} // typing replaces the number instead of adding to it
@@ -18,7 +19,7 @@ export function QtyInput({ label, value, changed, disabled, onChange }: { label:
         setText(typed);
         onChange(/^\d{1,7}$/.test(typed) ? Number(typed) : -1);
       }}
-      className={`h-10 w-[4.5rem] rounded-sm border bg-surface px-2 text-right tabular-nums ${changed ? "border-danger font-bold" : "border-nota-line"}`}
+      className={`h-11 w-full scroll-mt-24 scroll-mb-56 rounded-md border-2 bg-surface px-2 text-right text-lg ${changed ? "border-danger font-bold" : "border-nota-line font-semibold"}`}
     />
   );
 }

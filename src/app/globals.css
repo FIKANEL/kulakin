@@ -1,31 +1,62 @@
 @import "tailwindcss";
 
-/* Visual idea: the carbon-copy receipt book ("nota kontan") every warung already uses.
-   Paper-grey page, ink-blue as the only accent, and receipt-pink reserved for one thing:
-   an order that waits for the owner's approval. Flat colors only. */
+/* Visual idea: the shelf of a warung. One place on the shelf = stock for one day, so an empty place is a day without goods.
+   Wall green carries the shop, label yellow marks the next step, and receipt pink ("nota kontan") is reserved for one thing:
+   an order the owner still has to decide on, or has decided on. Flat colors only. */
 @theme {
-  --color-canvas: #f2f1ed;
+  --color-canvas: #f3f6f2;
   --color-surface: #ffffff;
-  --color-sunken: #eae9e3;
-  --color-line: #dbd9d1;
-  --color-line-strong: #b5b2a7;
-  --color-ink: #1b1c22;
-  --color-ink-muted: #52535d;
-  --color-ink-faint: #686973;
+  --color-sunken: #e8eee9;
+  --color-line: #d3ddd6;
+  --color-line-strong: #93a49b;
+  --color-ink: #14231f;
+  --color-ink-muted: #4a5b55;
+  --color-ink-faint: #5d6d67;
   --color-accent: #23408e;
   --color-accent-strong: #1a3170;
-  --color-accent-soft: #e5e9f5;
-  --color-ok: #28633f;
-  --color-ok-soft: #e1eee5;
-  --color-warn: #7d5200;
-  --color-warn-soft: #f7ebcf;
-  --color-danger: #a92a1f;
-  --color-danger-soft: #f8e1dd;
-  --color-nota: #fbe6e8;
-  --color-nota-line: #8f9fce;
+  --color-accent-soft: #e3e8f6;
+  --color-ok: #15543f;
+  --color-ok-soft: #dbebe2;
+  --color-warn: #6f4a00;
+  --color-warn-soft: #fbeec3;
+  --color-danger: #b3261b;
+
+  --color-wall: #0f5b4c;
+  --color-wall-deep: #093f35;
+  --color-wall-text: #d9e9e4;
+  --color-shelf: #eeb558;
+  --color-shelf-edge: #c5832f;
+  --color-tag: #ffd34d;
+
+  --color-nota: #fbdfe4;
+  --color-nota-line: #a3aedb;
+  --color-nota-bar: #f0a9b5;
+  --color-nota-fill: #c43f64;
 
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-title), ui-serif, Georgia, serif;
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+:root {
+  --tabbar: 0px; /* height of the phone menu at the bottom */
+  --keyboard: 0px; /* height of the on-screen keyboard where it covers the page (set in assistant-client) */
+}
+@media (width < 48rem) {
+  :root {
+    --tabbar: calc(4rem + env(safe-area-inset-bottom));
+  }
+  /* While the on-screen keyboard is open the phone menu steps aside (data-keyboard is set in assistant-client). */
+  :root[data-keyboard] {
+    --tabbar: 0px;
+  }
+  :root[data-keyboard] .tabbar {
+    display: none;
+  }
+  /* While a quantity is typed only the total and the reason stay above the keyboard. */
+  :root[data-keyboard="qty"] .decide-buttons {
+    display: none;
+  }
 }
 
 html,
@@ -36,12 +67,16 @@ body {
 
 body {
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums; /* prices line up */
 }
 
 @layer base {
   :focus-visible {
     outline: 3px solid var(--color-accent);
     outline-offset: 2px;
+  }
+  .on-wall :focus-visible {
+    outline-color: var(--color-tag);
   }
 }
 
@@ -50,8 +85,71 @@ body {
   min-width: 0;
 }
 
+/* Striped awning of the shop front. Only on Ringkasan and Masuk. */
+.awning {
+  height: 1.75rem;
+  background: repeating-linear-gradient(90deg, #fff 0 2.5rem, #e2483d 2.5rem 5rem);
+  mask:
+    radial-gradient(circle at 1.25rem 0.5rem, #000 1.22rem, #0000 1.25rem) 0 0 / 2.5rem 100% repeat-x,
+    linear-gradient(#000 0 0) 0 0 / 100% 0.5rem no-repeat;
+}
+
+/* Torn top edge of a receipt */
+.nota-edge {
+  position: relative;
+}
+.nota-edge::before {
+  content: "";
+  position: absolute;
+  inset: -7px 0 auto;
+  height: 8px;
+  background: radial-gradient(circle at 6px 0, #0000 4px, var(--color-nota) 4.5px) 0 0 / 12px 8px repeat-x;
+}
+
+/* Goods added by the nota: striped as well as pink, so the meaning does not depend on color. */
+.nota-stripes {
+  background: repeating-linear-gradient(-45deg, var(--color-nota-fill) 0 3px, #fff 3px 5px);
+}
+
+/* Movement only explains a change, and never delays a button. */
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes roll {
+  from {
+    opacity: 0;
+    transform: translateY(0.45em);
+  }
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 1.9;
+  }
+  70% {
+    opacity: 1;
+    scale: 0.94;
+  }
+}
+.appear {
+  animation: appear 0.25s ease-out backwards;
+}
+.roll {
+  display: inline-block;
+  animation: roll 0.18s ease-out;
+}
+.stamp {
+  animation: stamp 0.28s ease-in 0.1s backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-spin {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

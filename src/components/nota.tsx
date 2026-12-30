@@ -1,7 +1,9 @@
 // The order shown as a "nota kontan", the receipt form shop owners already know:
-// Banyaknya / Nama barang / Harga / Jumlah, one block per supplier.
+// Banyaknya / Nama barang / Harga / Jumlah, one block per supplier. With `stock` it also shows how long each good will last.
 // Used for the approval gate (editable), for decided orders (stamped), and as the sample on the login page.
 import { angka, rupiah } from "@/lib/format";
+import { DayGauge, type StockNow } from "./day-gauge";
+import { ProductArt } from "./product-art";
 import { QtyInput } from "./qty-input";
 
 export type NotaItem = {
@@ -47,7 +49,7 @@ function groupBySupplier(items: NotaItem[]) {
 export function Stamp({ text, tone }: { text: string; tone: "ok" | "danger" }) {
   return (
     <span
-      className={`inline-block -rotate-3 rounded-sm border-[3px] px-2.5 py-0.5 text-lg font-extrabold uppercase ${
+      className={`stamp inline-block -rotate-4 rounded-md border-4 px-3 py-0.5 text-center font-display text-2xl leading-tight uppercase ${
         tone === "ok" ? "border-accent text-accent" : "border-danger text-danger"
       }`}
     >
@@ -56,77 +58,118 @@ export function Stamp({ text, tone }: { text: string; tone: "ok" | "danger" }) {
   );
 }
 
+const cell = "border-l border-nota-line px-2 py-2 @lg:px-3";
+
 export function NotaTable({
   items,
   qty,
+  stock,
   onChange,
   disabled,
 }: {
   items: NotaItem[];
   qty: Record<string, number>;
+  stock?: Record<number, StockNow>; // by product id, as the agent read it
   onChange?: (key: string, value: number) => void;
   disabled?: boolean;
 }) {
   const total = items.reduce((sum, i) => sum + Math.max(0, qty[itemKey(i)] ?? 0) * i.unitCost, 0);
+  // One product can come from two suppliers; its shelf fills with both.
+  const added = (productId: number) => items.reduce((sum, i) => (i.productId === productId ? sum + Math.max(0, qty[itemKey(i)] ?? 0) : sum), 0);
+  const gauge = (i: NotaItem, className: string) => stock?.[i.productId] && <DayGauge stock={stock[i.productId]} added={added(i.productId)} leadTimeDays={i.leadTimeDays} className={className} />;
+  let row = 0;
   return (
-    <table className="w-full border-y-2 border-accent text-[15px]">
-      <thead className="text-left text-sm text-accent-strong">
-        <tr className="border-b border-accent">
-          <th className="w-20 px-2 py-1.5 font-medium sm:w-24 sm:px-3">Banyak<span className="hidden sm:inline">nya</span></th>
-          <th className="border-l border-nota-line px-3 py-1.5 font-medium">Nama barang</th>
-          <th className="hidden border-l border-nota-line px-3 py-1.5 text-right font-medium sm:table-cell">Harga</th>
-          <th className="border-l border-nota-line px-3 py-1.5 text-right font-medium">Jumlah</th>
-        </tr>
-      </thead>
-      {groupBySupplier(items).map((g) => {
-        const subtotal = g.items.reduce((sum, i) => sum + Math.max(0, qty[itemKey(i)] ?? 0) * i.unitCost, 0);
-        return (
-          <tbody key={g.supplierId} className="border-b border-accent">
-            <tr>
-              <td colSpan={4} className="px-3 pt-2.5 pb-1">
-                <span className="font-bold">{g.supplierName}</span>
-                <span className="text-sm text-ink-muted">
-                  {" "}
-                  {rupiah(subtotal)}, minimum {rupiah(g.minOrder)}, kirim {g.leadTimeDays} hari
-                </span>
-              </td>
-            </tr>
-            {g.items.map((i) => {
-              const key = itemKey(i);
-              const q = qty[key] ?? 0;
-              return (
-                <tr key={key} className="border-t border-nota-line">
-                  <td className="px-2 py-1.5 align-top sm:px-3">
-                    {onChange ? (
-                      <QtyInput label={`Jumlah ${i.productName}`} value={q} changed={q !== i.qty} disabled={disabled} onChange={(v) => onChange(key, v)} />
-                    ) : (
-                      <span className="tabular-nums">{angka(q)}</span>
-                    )}
-                  </td>
-                  <td className="border-l border-nota-line px-3 py-1.5">
-                    {i.productName}
-                    <span className="block text-sm text-ink-muted">
-                      <span className="sm:hidden">{rupiah(i.unitCost)}, </span>
-                      {i.packSize > 1 ? `per ${i.packSize} ${i.unit}` : i.unit}
-                    </span>
-                  </td>
-                  <td className="hidden border-l border-nota-line px-3 py-1.5 text-right align-top tabular-nums sm:table-cell">{angka(i.unitCost)}</td>
-                  <td className="border-l border-nota-line px-3 py-1.5 text-right align-top tabular-nums">{angka(Math.max(0, q) * i.unitCost)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        );
-      })}
-      <tfoot>
-        <tr>
-          <td colSpan={4} className="px-3 py-2">
-            <span className="flex items-baseline justify-between font-bold">
-              Jumlah <span className="text-lg tabular-nums">{rupiah(total)}</span>
-            </span>
-          </td>
-        </tr>
-      </tfoot>
-    </table>
+    <div className="@container">
+      <table className="w-full border-y-2 border-accent">
+        <thead className="text-left text-[15px] text-accent-strong">
+          <tr className="border-b-2 border-accent">
+            <th className="px-2 py-1.5 font-semibold @lg:px-3">
+              Banyak<span className="hidden @lg:inline">nya</span>
+            </th>
+            {/* takes all the width the numbers leave over */}
+            <th className={`${cell} w-full py-1.5 font-semibold`}>Nama barang</th>
+            {stock && <th className={`${cell} hidden py-1.5 font-semibold @2xl:table-cell`}>
+                <span className="block w-38">Kira-kira cukup</span>
+              </th>}
+            <th className={`${cell} hidden py-1.5 text-right font-semibold @lg:table-cell`}>Harga</th>
+            <th className={`${cell} py-1.5 text-right font-semibold`}>Jumlah</th>
+          </tr>
+        </thead>
+        {groupBySupplier(items).map((g) => {
+          const subtotal = g.items.reduce((sum, i) => sum + Math.max(0, qty[itemKey(i)] ?? 0) * i.unitCost, 0);
+          return (
+            <tbody key={g.supplierId} className="border-b-2 border-accent">
+              <tr>
+                <td colSpan={5} className="px-2 pt-2 pb-1 @lg:px-3">
+                  <span className="text-[17px] font-bold">{g.supplierName}</span>
+                  <span className="text-[15px] text-ink-muted">
+                    {" "}
+                    {rupiah(subtotal)}, minimum {rupiah(g.minOrder)}, kirim {g.leadTimeDays} hari
+                  </span>
+                </td>
+              </tr>
+              {g.items.map((i) => {
+                const key = itemKey(i);
+                const q = qty[key] ?? 0;
+                const now = stock?.[i.productId];
+                return (
+                  <tr key={key} className="appear border-t border-nota-line" style={{ animationDelay: `${Math.min(row++, 8) * 25}ms` }}>
+                    <td className="px-2 py-2 align-top @lg:px-3 @2xl:align-middle">
+                      {onChange ? (
+                        <QtyInput label={`Jumlah ${i.productName}`} value={q} changed={q !== i.qty} disabled={disabled} onChange={(v) => onChange(key, v)} />
+                      ) : (
+                        <span className="text-[17px] font-semibold">{angka(q)}</span>
+                      )}
+                    </td>
+                    <td className={cell}>
+                      <span className="flex items-start gap-2 @lg:gap-3 @2xl:items-center">
+                        <ProductArt name={i.productName} unit={i.unit} className="w-7 shrink-0 text-ink-faint @lg:w-9" />
+                        <span className="min-w-0">
+                          <span className="block text-[17px] leading-snug font-semibold">{i.productName}</span>
+                          <span className="block text-[15px] text-ink-muted">
+                            <span className="@lg:hidden">{rupiah(i.unitCost)}, </span>
+                            {i.packSize > 1 ? `per ${i.packSize} ${i.unit}` : i.unit}
+                            {now && (
+                              <span className="hidden @lg:inline">
+                                , sisa {angka(now.qty)}
+                                {now.incoming > 0 && `, ${angka(now.incoming)} sudah dipesan`}
+                              </span>
+                            )}
+                          </span>
+                          {gauge(i, "mt-1 @2xl:hidden")}
+                        </span>
+                      </span>
+                    </td>
+                    {stock && <td className={`${cell} hidden @2xl:table-cell`}>{gauge(i, "")}</td>}
+                    <td className={`${cell} hidden text-right align-top text-ink-muted @lg:table-cell @2xl:align-middle`}>{angka(i.unitCost)}</td>
+                    <td className={`${cell} text-right align-top text-[17px] font-semibold @2xl:align-middle`}>{angka(Math.max(0, q) * i.unitCost)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          );
+        })}
+        <tfoot>
+          <tr>
+            <td colSpan={5} className="px-2 py-2 @lg:px-3">
+              <span className="flex items-baseline justify-between font-bold">
+                Jumlah <Total value={total} className="text-2xl" />
+              </span>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+// The amount rolls in when it changes, so the owner notices that editing a line changed the total.
+export function Total({ value, className = "" }: { value: number; className?: string }) {
+  return (
+    <span className={`font-display whitespace-nowrap ${className}`}>
+      <span key={value} className="roll">
+        {rupiah(value)}
+      </span>
+    </span>
   );
 }
