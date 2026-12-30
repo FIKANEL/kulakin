@@ -301,7 +301,7 @@ npx vitest run -t "reject"                # satu test berdasarkan nama
 ```
 
 - `purchase-planner.test.ts`: 10 test algoritma. `budget.test.ts`: 50 test pembacaan budget.
-- `agent-guards.test.ts`: 40 test saat model berbuat salah. `usage.test.ts`: 2 test batas pemakaian.
+- `agent-guards.test.ts`: 41 test saat model berbuat salah. `usage.test.ts`: 2 test batas pemakaian.
 - `agent-flow.test.ts`: 18 test alur lengkap dengan database **nyata** dan webhook HTTP **nyata**. Hanya Gemini yang diganti `scriptedProvider` (AI palsu yang jawabannya sudah ditentukan), supaya hasil test selalu sama.
 
 Kalau juri bertanya "bagaimana kalian menguji AI yang jawabannya berubah-ubah?": *"Logika di sekitar AI (approval, idempotency, validasi) diuji otomatis dengan AI tiruan yang deterministik. Perilaku model aslinya diuji manual per skenario dan dicatat di LLM_EVAL."*

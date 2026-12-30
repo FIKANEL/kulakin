@@ -163,7 +163,7 @@ export type RunState = NonNullable<Awaited<ReturnType<typeof getRunState>>>;
 export async function listRuns(storeId: number, limit = 15) {
   return db
     .select({ id: s.agentRuns.id, goal: s.agentRuns.goal, status: s.agentRuns.status, createdAt: s.agentRuns.createdAt,
-      failedOrders: sql<boolean>`exists (select 1 from ${s.actionRequests} ar where ar.run_id = ${s.agentRuns.id} and ar.status in ('failed', 'partial'))`,
+      failedOrders: sql<boolean>`exists (select 1 from ${s.actionRequests} ar where ar.run_id = "agent_runs"."id" and ar.status in ('failed', 'partial'))`,
     })
     .from(s.agentRuns)
     .where(eq(s.agentRuns.storeId, storeId))

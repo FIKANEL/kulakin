@@ -17,7 +17,7 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
   const { createRun, RunBusyError } = await import("@/lib/agent/runner");
   const { decideAction } = await import("@/lib/agent/approvals");
   const { budgetOf } = await import("@/lib/agent/tools");
-  const { getRunState } = await import("@/lib/agent/state");
+  const { getRunState, listRuns } = await import("@/lib/agent/state");
   const { LlmError } = await import("@/lib/llm/types");
 
   const GOAL = "Siapkan belanja stok minggu ini, budget Rp 1.500.000.";
@@ -170,6 +170,27 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
     await decideAction((await requests())[0].id, ids.userId, ids.storeId, { decision: "reject", note: "Minyak goreng cukup 6" }, server.baseUrl);
     await driveRun(run.id, server.baseUrl);
     expect((await getRunState(run.id, ids.storeId))!.run).toMatchObject({ status: "completed", errorMessage: "Kuota model AI sedang habis." });
+  });
+
+  it("the task list marks only the task whose order failed", async () => {
+    const turns = [draft(1_500_000), submitDraft, () => ({ text: "Selesai." })];
+    const failed = await play(turns);
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => Response.json({ error: "sibuk" }, { status: 503 });
+    try {
+      await approve((await requests())[0].id);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    await driveRun(failed.id, server.baseUrl);
+
+    const sent = await play(turns);
+    await approve((await requests())[1].id);
+    await driveRun(sent.id, server.baseUrl);
+
+    expect((await requests()).map((r) => r.status)).toEqual(["failed", "executed"]);
+    const label = Object.fromEntries((await listRuns(ids.storeId)).map((r) => [r.id, r.failedOrders]));
+    expect(label).toEqual({ [failed.id]: true, [sent.id]: false });
   });
 
   it("a WhatsApp message also waits for the owner, and is only recorded as a simulation", async () => {
