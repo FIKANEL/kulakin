@@ -204,18 +204,18 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
         {RUN_STATUS[status ?? ""]?.[1]}
       </p>
       <section className="order-1 self-start rounded-xl rounded-bl-sm bg-wall px-4 py-4 text-white sm:px-5" aria-label="Permintaan Anda">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-3">
           <p className="text-[15px] text-wall-text">Permintaan Anda</p>
           <RunStatusBadge status={status === "awaiting_approval" && !pendingId ? "sending" : state.run.status} failedOrders={state.orders.some((o) => o.status !== "sent")} />
         </div>
         <p className="mt-1 text-xl leading-snug font-bold wrap-anywhere">{rp(state.run.goal)}</p>
-        <Plan plan={state.run.plan} running={status === "running"} failed={status === "failed"} />
+        <Plan plan={state.run.plan} running={status === "running"} failed={status === "failed"} waiting={status === "awaiting_approval" || state.approvals.length > 0} sent={state.orders.filter((o) => o.status === "sent").length} orders={state.orders.length} />
       </section>
 
       <div className={`flex min-w-0 flex-col gap-6 lg:order-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 ${status === "running" ? "order-3" : "order-2"}`}>
         {status === "completed" && (
           <Card>
-            <div id="laporan" tabIndex={-1} className="scroll-mt-4 focus:outline-none md:scroll-mt-20">
+            <div id="laporan" tabIndex={-1} className="scroll-mt-4 focus:outline-none md:scroll-mt-0">
               <CardHeader title="Laporan agen" />
             </div>
             <OrderFacts state={state} />
@@ -279,17 +279,17 @@ function OrderFacts({ state }: { state: RunState }) {
   return (
     <>
       <p className="px-4 pt-3 pb-2 text-lg leading-snug font-semibold">
-        <span className="block font-display text-4xl leading-tight">{rupiah(sentTotal)}</span>
+        <span className="block font-display text-[min(2.25rem,10vw)] leading-tight">{rupiah(sentTotal)}</span>
         {sent.length === orders.length ? `terkirim ke ${sent.length} supplier.` : sent.length ? `terkirim. ${orders.length - sent.length} dari ${orders.length} pesanan tidak terkirim.` : "terkirim. Tidak ada pesanan yang sampai."}
       </p>
     <ul className="divide-y divide-line border-y border-line last:border-b-0">
       {orders.map((o) => (
-        <li key={o.poNumber} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
-          <span>
+        <li key={o.poNumber} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 py-2.5">
+          <span className="min-w-0 grow basis-28">
             <b>{o.supplier}</b> <span className="whitespace-nowrap text-[15px] text-ink-muted">{o.poNumber}</span>
             {o.error && <span className="block text-[15px] text-danger">{o.error}</span>}
           </span>
-          <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-baseline sm:gap-2">
+          <span className="flex flex-col items-end gap-1 text-right sm:shrink-0 sm:flex-row sm:items-baseline sm:gap-2">
             {rupiah(o.total)} <Badge tone={ORDER_STATUS[o.status][0]}>{ORDER_STATUS[o.status][1]}</Badge>
           </span>
         </li>
@@ -304,7 +304,7 @@ function OrderFacts({ state }: { state: RunState }) {
 
 // The model answers in plain text with "- " lists; show those as a real list.
 function Report({ text }: { text: string }) {
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = rp(text).split("\n").map((l) => l.trim()).filter(Boolean);
   return (
     <div className="space-y-1.5 px-4 py-3 leading-relaxed wrap-anywhere">
       {lines.map((l, i) =>
@@ -345,25 +345,31 @@ function RunStatusBadge({ status, failedOrders }: { status: string; failedOrders
 }
 
 // The checklist the agent wrote for itself, on the green card with the request.
-function Plan({ plan, running, failed }: { plan: RunState["run"]["plan"]; running: boolean; failed: boolean }) {
+function Plan({ plan, running, failed, waiting, sent, orders }: { plan: RunState["run"]["plan"]; running: boolean; failed: boolean; waiting: boolean; sent: number; orders: number }) {
+  // The run marks the sending step as skipped when not every order arrived. Say what really happened instead of crossing it out.
+  const undelivered = orders > sent ? (sent > 0 ? `${sent} dari ${orders} terkirim` : "gagal") : "";
   if (plan.length === 0) {
-    return <p className="mt-2 text-wall-text">{running ? "Agen sedang menyusun rencana." : failed ? "Berhenti sebelum rencana selesai disusun." : "Dijawab langsung, tanpa rencana kerja."}</p>;
+    return <p className="mt-2 text-wall-text">{running ? "Agen sedang menyusun rencana." : failed ? "Berhenti sebelum rencana selesai disusun." : waiting ? "Langsung minta izin, tanpa rencana kerja." : "Dijawab langsung, tanpa rencana kerja."}</p>;
   }
   return (
     <ol className="mt-3 border-t border-white/25 pt-2" aria-label="Rencana agen">
-      {plan.map((st) => (
+      {plan.map((st, i) => (
         <li key={st.id} className="flex items-start gap-2.5 py-1 leading-snug">
           <span
-            className={`mt-px flex size-5 shrink-0 items-center justify-center rounded border-2 transition-colors duration-200 ${
+            className={`mt-px flex size-[22px] shrink-0 items-center justify-center rounded-full border-2 text-[13px] leading-none font-bold transition-colors duration-200 ${
               st.status === "done" ? "border-tag bg-tag text-wall-deep" : st.status === "in_progress" ? "border-tag" : "border-white/60"
             }`}
             role="img"
-            aria-label={{ done: "selesai", in_progress: "sedang dikerjakan", skipped: "dilewati", pending: "belum" }[st.status]}
+            aria-label={{ done: "selesai", in_progress: "sedang dikerjakan", skipped: undelivered || "dilewati", pending: "belum" }[st.status]}
           >
             {st.status === "done" && <Check size={14} strokeWidth={4} aria-hidden />}
             {st.status === "skipped" && <Minus size={14} aria-hidden />}
+            {(st.status === "pending" || st.status === "in_progress") && <span aria-hidden>{i + 1}</span>}
           </span>
-          <span className={st.status === "in_progress" ? "font-bold" : st.status === "skipped" ? "text-wall-text line-through" : ""}>{rp(st.title)}</span>
+          <span className={st.status === "in_progress" ? "font-bold" : st.status === "skipped" && !undelivered ? "text-wall-text line-through" : ""}>
+            {rp(st.title)}
+            {st.status === "skipped" && undelivered && <b>, {undelivered}</b>}
+          </span>
         </li>
       ))}
     </ol>
@@ -392,6 +398,9 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
     wasRejecting.current = rejecting;
   }, [rejecting]);
 
+  const bar = useBarHeight();
+  useEffect(keepLineInView, [qty]); // longer numbers can wrap the lines above
+  const count = items.filter((i) => qty[itemKey(i)] > 0).length;
   const total = items.reduce((sum, i) => sum + Math.max(0, qty[itemKey(i)] ?? 0) * i.unitCost, 0);
   const edited = items.some((i) => qty[itemKey(i)] !== i.qty);
   const problem = items.length ? notaProblem(items, qty) : null;
@@ -429,16 +438,21 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
   }
 
   return (
-    <section id={`nota-${card.id}`} ref={box} tabIndex={-1} className="nota-edge -mx-2 scroll-mt-3 bg-nota focus:outline-none sm:mx-0 md:scroll-mt-20" aria-label="Persetujuan diperlukan">
+    <section id={`nota-${card.id}`} ref={box} tabIndex={-1} className="nota-edge -mx-2 scroll-mt-3 bg-nota focus:outline-none sm:mx-0 md:scroll-mt-0" aria-label="Persetujuan diperlukan">
       <div className={`grid gap-x-8 gap-y-3 px-3 pt-4 pb-3 sm:px-5 ${card.lostSales ? "xl:grid-cols-[1fr_17rem]" : ""}`}>
         <div>
           <h2 className="leading-tight text-accent-strong">
-            <span className="block font-display text-[2rem]">{items.length ? "Nota pesanan" : (TOOL_LABEL[card.toolName] ?? card.toolName)}</span>
+            <span className="block font-display text-[min(2rem,9vw)]">{items.length ? "Nota pesanan" : (TOOL_LABEL[card.toolName] ?? card.toolName)}</span>
             <span className="sr-only">, </span>
             <span className="text-lg font-bold">menunggu persetujuan Anda</span>
           </h2>
           <p className="mt-1.5 wrap-anywhere">{rp(card.reason)}</p>
           <p className="font-semibold">Belum ada yang dikirim.{items.length > 0 && " Jumlah boleh diubah dulu."}</p>
+          {card.deferred && card.deferred.length > 0 && (
+            <a href={`#ditunda-${card.id}`} className="-my-2 inline-flex min-h-11 items-center text-accent underline underline-offset-4 hover:no-underline sm:min-h-9">
+              {card.deferred.length} barang belum kebagian budget
+            </a>
+          )}
         </div>
         {card.lostSales && card.lostSales.without > card.lostSales.with && <LostSales without={card.lostSales.without} withNota={card.lostSales.with} edited={edited} />}
       </div>
@@ -453,36 +467,18 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
         setQty({ ...qty, [k]: v });
       }} />}
       {card.message && <p className="border-y-2 border-accent bg-surface px-4 py-3 whitespace-pre-line sm:px-5">{card.message}</p>}
-      {card.deferred && card.deferred.length > 0 && <Deferred names={card.deferred} edited={edited} />}
+      {card.deferred && card.deferred.length > 0 && <Deferred id={`ditunda-${card.id}`} names={card.deferred} edited={edited} />}
 
       {/* The decision stays in reach while the owner scrolls through the goods. */}
-      <div className="sticky bottom-[calc(var(--tabbar)+var(--keyboard))] z-10 border-2 border-accent bg-surface px-3 py-2.5 shadow-[0_-10px_20px_-14px_rgb(9_63_53/0.55)] sm:-mx-2 sm:px-5 sm:py-3">
-        {items.length > 0 && !rejecting && (
-          <p className="flex flex-wrap items-baseline justify-between gap-x-4 sm:float-left sm:block">
-            <Total value={total} className="text-[1.75rem] leading-tight sm:block" />
-            {card.budget !== undefined && (
-              <span className={overBudget ? "font-bold text-danger" : "text-[15px] text-ink-muted"}>
-                {overBudget ? `Lebih ${rupiah(overBudget)} dari budget ${rupiah(card.budget)}. Boleh dilanjutkan kalau memang mau.` : <>
-                  <span className="hidden sm:inline">Budget {rupiah(card.budget)}, </span>
-                  {card.alreadySpent ? `sudah dipesan ${rupiah(card.alreadySpent)}, ` : ""}sisa {rupiah(left - total)}
-                </>}
-              </span>
-            )}
-          </p>
-        )}
-        {(problem || error) && !rejecting && (
-          <p role="alert" className="leading-snug font-bold text-danger sm:text-right">
-            {error ?? problem}
-          </p>
-        )}
-        {rejecting && error && (
+      <div ref={bar} className="sticky bottom-[calc(var(--tabbar)+var(--keyboard))] z-10 select-none border-2 border-accent bg-surface px-3 py-2.5 shadow-[0_-10px_20px_-14px_rgb(9_63_53/0.55)] sm:-mx-2 sm:px-5 sm:py-3">
+        {(rejecting || unsure) && error && (
           <p role="alert" className="leading-snug font-bold text-danger">
             {error}
           </p>
         )}
 
         {unsure ? (
-          <div className="clear-both pt-2">
+          <div className="pt-2">
             <p className="mb-2 text-[15px]">Pilihan Anda mungkin sudah sampai. Cek dulu sebelum memutuskan lagi.</p>
             <button onClick={() => void checkAgain()} className={`${primaryButton} w-full sm:w-auto`}>
               Cek hasilnya
@@ -509,14 +505,37 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
             </div>
           </form>
         ) : (
-          <div className={`decide-buttons flex gap-2 ${items.length ? "mt-2 sm:justify-end" : ""} ${problem || error ? "" : "sm:mt-0"}`}>
-            <button onClick={() => setRejecting(true)} disabled={sending} className={secondaryButton}>
-              Tolak
-            </button>
-            <button onClick={() => void decide("approve")} disabled={sending || !!problem} className={`${primaryButton} flex-1 sm:flex-none`}>
-              {sending && <LoaderCircle size={18} className="animate-spin" aria-hidden />}
-              {sending ? "Mengirim..." : edited ? "Setujui yang sudah diubah" : items.length ? "Setujui dan kirim" : "Setujui"}
-            </button>
+          <div className="gap-6 sm:flex sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              {items.length > 0 && (
+                <p className="flex flex-wrap items-baseline justify-between gap-x-4 sm:block">
+                  <Total value={total} className="text-[min(1.75rem,8vw)] leading-tight sm:block" />
+                  {card.budget !== undefined && (
+                    <span className={overBudget && !problem ? "font-bold text-danger" : "bar-info text-[15px] text-ink-muted"}>
+                      {overBudget && !problem ? `Lebih ${rupiah(overBudget)} dari budget ${rupiah(card.budget)}. Boleh dilanjutkan kalau memang mau.` : <>
+                        {count} barang, <span className="hidden sm:inline">budget {rupiah(card.budget)}, </span>
+                        {card.alreadySpent ? `sudah dipesan ${rupiah(card.alreadySpent)}, ` : ""}
+                        {overBudget ? `lebih ${rupiah(overBudget)}` : `sisa ${rupiah(left - total)}`}
+                      </>}
+                    </span>
+                  )}
+                </p>
+              )}
+              {(problem || error) && (
+                <p role="alert" className="leading-snug font-bold text-danger">
+                  {error ?? problem}
+                </p>
+              )}
+            </div>
+            <div className={`decide-buttons flex shrink-0 gap-2 ${items.length || error ? "mt-2 sm:mt-0" : ""}`}>
+              <button onClick={() => setRejecting(true)} disabled={sending} className={secondaryButton}>
+                Tolak
+              </button>
+              <button onClick={() => void decide("approve")} disabled={sending || !!problem} className={`${primaryButton} flex-1 sm:flex-none`}>
+                {sending && <LoaderCircle size={18} className="animate-spin" aria-hidden />}
+                {sending ? "Mengirim..." : edited ? "Setujui yang sudah diubah" : items.length ? "Setujui dan kirim" : "Setujui"}
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -540,7 +559,7 @@ function useRoomForKeyboard() {
       width = window.innerWidth;
       const covered = view.scale > 1.05 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop);
       const field = document.activeElement instanceof HTMLElement && document.activeElement.dataset.typing ? document.activeElement : null;
-      const open = covered > 80 || tallest - window.innerHeight > 160;
+      const open = covered > 80 || tallest - window.innerHeight > 120;
       root.style.setProperty("--keyboard", covered > 80 ? `${Math.round(covered)}px` : "0px");
       if (!open) delete root.dataset.keyboard;
       else if (field) root.dataset.keyboard = field.dataset.typing;
@@ -555,6 +574,31 @@ function useRoomForKeyboard() {
       delete root.dataset.keyboard;
     };
   }, []);
+}
+
+function keepLineInView() {
+  const field = document.activeElement;
+  if (field instanceof HTMLElement && field.dataset.typing === "qty") field.scrollIntoView({ block: document.documentElement.dataset.keyboard ? "start" : "nearest" });
+}
+
+// The bar grows when a reason appears. The page has to know its height (scroll-padding in globals.css),
+// and the line being typed in may not end up under it.
+function useBarHeight() {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!bar.current) return;
+    const root = document.documentElement;
+    const watch = new ResizeObserver(([entry]) => {
+      root.style.setProperty("--bar", `${Math.ceil(entry.borderBoxSize[0].blockSize)}px`);
+      keepLineInView();
+    });
+    watch.observe(bar.current);
+    return () => {
+      watch.disconnect();
+      root.style.removeProperty("--bar");
+    };
+  }, []);
+  return bar;
 }
 
 // Two bars from the same start: what is lost without shopping, and with this nota.
@@ -574,11 +618,11 @@ function LostSales({ without, withNota, edited }: { without: number; withNota: n
   );
 }
 
-function Deferred({ names, edited }: { names: string[]; edited: boolean }) {
+function Deferred({ id, names, edited }: { id: string; names: string[]; edited: boolean }) {
   const lead = edited ? "Belum kebagian budget di nota semula" : "Belum kebagian budget";
-  if (names.length <= 4) return <p className="px-3 py-3 sm:px-5">{`${lead}: ${names.join(", ")}.`}</p>;
+  if (names.length <= 4) return <p id={id} className="px-3 py-3 sm:px-5">{`${lead}: ${names.join(", ")}.`}</p>;
   return (
-    <details className="group px-3 py-1.5 sm:px-5">
+    <details id={id} className="group px-3 py-1.5 sm:px-5">
       <summary className="flex min-h-11 cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden">
         <span>
           {lead}: {names.slice(0, 3).join(", ")}
@@ -601,7 +645,7 @@ function DecidedApproval({ card }: { card: ApprovalCard }) {
   return (
     <section className="nota-edge -mx-2 bg-nota sm:mx-0" aria-label="Pesanan yang sudah diputuskan">
       <div className="flex min-h-20 items-center justify-between gap-3 px-3 py-3 sm:px-5">
-        <h2 className="font-display text-[1.75rem] leading-tight text-accent-strong">{items.length ? "Nota pesanan" : TOOL_LABEL[card.toolName]}</h2>
+        <h2 className="font-display text-[min(1.75rem,7.5vw)] leading-tight text-accent-strong">{items.length ? "Nota pesanan" : TOOL_LABEL[card.toolName]}</h2>
         <Stamp text={rejected ? "Ditolak" : failed ? "Gagal kirim" : partial ? "Terkirim sebagian" : card.status === "approved" ? "Disetujui" : "Terkirim"} tone={rejected || failed || partial ? "danger" : "ok"} />
       </div>
       {items.length > 0 && <NotaTable items={items} qty={Object.fromEntries(items.map((i) => [itemKey(i), i.qty]))} />}

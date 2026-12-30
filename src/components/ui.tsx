@@ -5,7 +5,7 @@ import type { StockStatus } from "@/lib/store-data";
 export function PageHeader({ title, description }: { title: string; description?: string }) {
   return (
     <div className="mb-5">
-      <h1 className="font-display text-[2rem] leading-tight text-ink">{title}</h1>
+      <h1 className="font-display text-[min(2rem,9vw)] leading-tight text-ink">{title}</h1>
       {description && <p className="mt-1 max-w-2xl text-ink-muted">{description}</p>}
     </div>
   );

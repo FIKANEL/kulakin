@@ -27,7 +27,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/masuk">) {
       <div className="mx-auto grid w-full max-w-7xl flex-1 lg:grid-cols-[minmax(0,33rem)_minmax(0,1fr)] lg:gap-14 lg:px-8">
         <div className="self-center px-4 pt-6 pb-8 md:px-8 lg:px-0 lg:py-10">
           <p className="font-display text-[2.1rem] leading-none text-tag">Kulakin</p>
-          <h1 className="mt-4 font-display text-[2.15rem] leading-[1.1] sm:text-5xl lg:text-[3.2rem]">Tulis budget kulakan minggu ini. Notanya disusunkan, Anda yang memutuskan.</h1>
+          <h1 className="mt-4 font-display text-[min(2.15rem,9.2vw)] leading-[1.1] sm:text-5xl lg:text-[3.2rem]">Tulis budget kulakan minggu ini. Notanya disusunkan, Anda yang memutuskan.</h1>
           <p className="mt-4 text-lg leading-normal text-wall-text">
             Untuk pemilik toko kelontong yang kulakan tiap minggu dengan uang terbatas. Kulakin membaca catatan stok, penjualan, dan harga supplier, lalu menghitung pesanan yang pas.
           </p>

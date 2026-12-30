@@ -48,7 +48,7 @@ export default async function SupplierPage() {
                 <p key={o.supplierId} className={`flex justify-between gap-3 text-[15px] ${o.unitCost === p.offers[0].unitCost ? "font-bold" : "text-ink-muted"}`}>
                   <span>{o.supplierName}</span>
                   <span className="shrink-0">
-                    {rupiah(o.unitCost)} <span className="font-normal text-ink-muted">{o.packSize > 1 ? `per ${o.packSize}` : "satuan"}</span>
+                    {rupiah(o.unitCost)} <span className="font-normal text-ink-muted">{o.packSize > 1 ? `beli per ${o.packSize}` : "satuan"}</span>
                   </span>
                 </p>
               ))}
@@ -78,7 +78,7 @@ export default async function SupplierPage() {
                     return (
                       <td key={s.id} className={`${tdNum} ${offer?.unitCost === cheapest ? "font-bold" : "text-ink-muted"}`}>
                         {offer ? rupiah(offer.unitCost) : ""}
-                        {offer && <span className="block text-[15px] font-normal text-ink-muted">{offer.packSize > 1 ? `per ${offer.packSize}` : "satuan"}</span>}
+                        {offer && <span className="block text-[15px] font-normal text-ink-muted">{offer.packSize > 1 ? `beli per ${offer.packSize}` : "satuan"}</span>}
                       </td>
                     );
                   })}

@@ -41,7 +41,7 @@ export default async function SummaryPage() {
         <div className="mx-auto grid max-w-7xl gap-x-14 gap-y-8 px-4 pt-5 pb-8 md:px-8 md:pt-7 md:pb-10 lg:grid-cols-[24rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
           <div>
             <h1 className="text-lg leading-snug font-medium">{inventory.some((r) => r.incomingQty > 0) ? "Sesudah pesanan yang sudah dikirim, penjualan" : "Kalau minggu ini tidak kulakan, penjualan"} yang hilang karena stok kosong <span className="whitespace-nowrap">kira-kira</span></h1>
-            <p className="mt-2 font-display text-[clamp(2.6rem,13.8vw,3.75rem)] leading-none whitespace-nowrap text-tag">{rupiah(lost)}</p>
+            <p className="mt-2 font-display text-[min(3.75rem,13.8vw)] leading-none whitespace-nowrap text-tag">{rupiah(lost)}</p>
             <p className="mt-3 text-wall-text">
               Nilai omzet, belum dikurangi modal. Dihitung dari rata-rata penjualan 4 minggu dikurangi stok dan pesanan yang sedang dikirim. {critical.length} barang habis dalam 3 hari
               {critical[0] ? `, paling cepat ${critical[0].name}` : ""}.
@@ -125,7 +125,7 @@ function ShelfRow({ item }: { item: InventoryRow }) {
     <li className="pt-4">
       <span className="grid h-14 grid-cols-7 gap-1 px-1.5 text-[#86bfb0]" aria-hidden>
         {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-          <ProductArt key={day} name={item.name} unit={item.unit} fill={Math.max(0, Math.min(1, days - day))} className="mx-auto h-14" />
+          <ProductArt key={day} name={item.name} unit={item.unit} fill={Math.max(0, Math.min(1, days - day))} className="mx-auto h-14 max-w-full" />
         ))}
       </span>
       <span className="flex items-center justify-between gap-2 border-b-[5px] border-shelf-edge bg-shelf px-2 py-1 text-[#2a1a04]">

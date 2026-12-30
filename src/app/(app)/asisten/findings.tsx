@@ -15,6 +15,12 @@ type Prices = { suppliers: { name: string; suspiciousNote: boolean }[]; products
 type Draft = { budget: number; total: number; lines: { productId: number }[]; deferred: { productId: number }[]; combinationsChecked: number; combinationsBelowMinOrder: number };
 type Sent = { results: { status: string }[]; totalSent: number };
 
+// Some orders arrived and some did not: neither "sent" nor "failed" would be true.
+export function partlySent(entry: ToolEntry) {
+  const results = outputOf<Sent>(entry, "results")?.results ?? [];
+  return results.some((r) => r.status === "sent") && results.some((r) => r.status !== "sent");
+}
+
 const daysLeft = (p: Product) => (p.avgWeeklySales > 0 ? ((p.stock + p.incoming) / p.avgWeeklySales) * 7 : Infinity);
 
 function outputOf<T>(entry: ToolEntry, key: keyof T): T | null {

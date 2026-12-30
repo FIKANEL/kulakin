@@ -30,7 +30,7 @@ export function Sidebar({ storeName, userName, logout }: { storeName: string; us
 
   return (
     <>
-      <header className="on-wall top-0 z-20 bg-wall-deep text-white md:sticky">
+      <header className="topbar on-wall top-0 z-20 bg-wall-deep text-white md:sticky">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 md:h-16 md:gap-5 md:px-8">
           <p className="font-display text-[1.7rem]">Kulakin</p>
           <nav className="hidden flex-1 gap-0.5 md:flex" aria-label="Menu utama">

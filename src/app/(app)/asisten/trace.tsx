@@ -2,10 +2,10 @@
 // Agent trace: what the agent did and found, step by step, and the owner's decisions. The real input and output of every
 // tool call stay one tap away under "Data mentah".
 import type { ReactNode } from "react";
-import { Check, LoaderCircle, Pause, PenLine, X } from "lucide-react";
+import { Check, LoaderCircle, Minus, Pause, PenLine, X } from "lucide-react";
 import type { TraceEntry } from "@/lib/agent/state";
 import { angka } from "@/lib/format";
-import { finding, type ToolEntry } from "./findings";
+import { finding, partlySent, type ToolEntry } from "./findings";
 
 export const TOOL_LABEL: Record<string, string> = {
   set_plan: "Menyusun rencana",
@@ -100,28 +100,29 @@ function Row({ entry, turn }: { entry: TraceEntry; turn: number }) {
   }
 
   const waiting = entry.state === "awaiting_approval";
-  const bad = entry.state === "error" || entry.state === "rejected";
+  const partly = partlySent(entry);
+  const bad = (entry.state === "error" && !partly) || entry.state === "rejected";
   const found = finding(entry);
   return (
     <Node
-      icon={waiting ? <Pause size={16} fill="currentColor" aria-hidden /> : entry.state === "running" ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : bad ? <X size={18} strokeWidth={3} aria-hidden /> : <Check size={18} strokeWidth={3} aria-hidden />}
+      icon={waiting ? <Pause size={16} fill="currentColor" aria-hidden /> : entry.state === "running" ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : partly ? <Minus size={18} strokeWidth={3} aria-hidden /> : bad ? <X size={18} strokeWidth={3} aria-hidden /> : <Check size={18} strokeWidth={3} aria-hidden />}
       tone={waiting ? "owner" : bad ? "bad" : entry.state === "running" ? "now" : "done"}
       title={
         <>
           {TOOL_LABEL[entry.name] ?? entry.name}
-          {STATE[entry.state] && <span className={`font-medium ${bad ? "text-danger" : waiting ? "text-accent-strong" : "text-ink-muted"}`}>, {STATE[entry.state]}</span>}
+          {(partly || STATE[entry.state]) && <span className={`font-medium ${bad || partly ? "text-danger" : waiting ? "text-accent-strong" : "text-ink-muted"}`}>, {partly ? "sebagian gagal" : STATE[entry.state]}</span>}
         </>
       }
     >
       {found && <div className="text-ink-muted [&_b]:font-semibold [&_b]:text-ink">{found}</div>}
       <details className="group">
-        <summary className="-ml-1 flex min-h-11 w-fit cursor-pointer list-none items-center rounded px-1 text-[15px] text-accent underline decoration-line-strong underline-offset-4 hover:decoration-accent md:min-h-8 [&::-webkit-details-marker]:hidden">
+        <summary className="-ml-1 flex min-h-11 w-fit cursor-pointer list-none items-center rounded px-1 text-[15px] text-accent underline decoration-line-strong underline-offset-4 hover:decoration-accent md:min-h-8 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
           <span className="group-open:hidden">Data mentah</span>
           <span className="hidden group-open:inline">Tutup data mentah</span>
         </summary>
         <div className="space-y-2 pb-1">
           <p className="text-[15px] text-ink-muted">
-            <code className="font-mono text-sm">{entry.name}</code>, giliran {turn}
+            <code className="font-mono text-sm break-all">{entry.name}</code>, giliran {turn}
             {entry.durationMs !== null && `, ${entry.durationMs} ms`}
           </p>
           <JsonBlock label="Input" value={entry.args} />

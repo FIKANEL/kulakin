@@ -49,7 +49,7 @@ function groupBySupplier(items: NotaItem[]) {
 export function Stamp({ text, tone }: { text: string; tone: "ok" | "danger" }) {
   return (
     <span
-      className={`stamp inline-block -rotate-4 rounded-md border-4 px-3 py-0.5 text-center font-display text-2xl leading-tight uppercase ${
+      className={`stamp inline-block -rotate-4 rounded-md border-4 px-[12px] py-0.5 text-center font-display text-[min(1.5rem,6.2vw)] leading-tight uppercase ${
         tone === "ok" ? "border-accent text-accent" : "border-danger text-danger"
       }`}
     >
@@ -58,7 +58,7 @@ export function Stamp({ text, tone }: { text: string; tone: "ok" | "danger" }) {
   );
 }
 
-const cell = "border-l border-nota-line px-2 py-2 @lg:px-3";
+const cell = "border-l border-nota-line px-[8px] py-2 @lg:px-3";
 
 export function NotaTable({
   items,
@@ -83,7 +83,7 @@ export function NotaTable({
       <table className="w-full border-y-2 border-accent">
         <thead className="text-left text-[15px] text-accent-strong">
           <tr className="border-b-2 border-accent">
-            <th className="px-2 py-1.5 font-semibold @lg:px-3">
+            <th className="px-[8px] py-1.5 font-semibold @lg:px-3">
               Banyak<span className="hidden @lg:inline">nya</span>
             </th>
             {/* takes all the width the numbers leave over */}
@@ -122,13 +122,17 @@ export function NotaTable({
                       )}
                     </td>
                     <td className={cell}>
-                      <span className="flex items-start gap-2 @lg:gap-3 @2xl:items-center">
-                        <ProductArt name={i.productName} unit={i.unit} className="w-7 shrink-0 text-ink-faint @lg:w-9" />
+                      <span className="flex items-start gap-[8px] @lg:gap-3 @2xl:items-center">
+                        <ProductArt name={i.productName} unit={i.unit} className="w-[28px] shrink-0 text-ink-faint @lg:w-9" />
                         <span className="min-w-0">
                           <span className="block text-[17px] leading-snug font-semibold">{i.productName}</span>
                           <span className="block text-[15px] text-ink-muted">
-                            <span className="@lg:hidden">{rupiah(i.unitCost)}, </span>
-                            {i.packSize > 1 ? `per ${i.packSize} ${i.unit}` : i.unit}
+                            {/* the price is for one unit, the pack size is only how many have to be bought together */}
+                            <span className="@lg:hidden">
+                              {rupiah(i.unitCost)} per {i.unit}
+                              {i.packSize > 1 && `, beli per ${i.packSize}`}
+                            </span>
+                            <span className="hidden @lg:inline">{i.packSize > 1 ? `beli per ${i.packSize} ${i.unit}` : i.unit}</span>
                             {now && (
                               <span className="hidden @lg:inline">
                                 , sisa {angka(now.qty)}
@@ -142,7 +146,7 @@ export function NotaTable({
                     </td>
                     {stock && <td className={`${cell} hidden @2xl:table-cell`}>{gauge(i, "")}</td>}
                     <td className={`${cell} hidden text-right align-top text-ink-muted @lg:table-cell @2xl:align-middle`}>{angka(i.unitCost)}</td>
-                    <td className={`${cell} text-right align-top text-[17px] font-semibold @2xl:align-middle`}>{angka(Math.max(0, q) * i.unitCost)}</td>
+                    <td className={`${cell} text-right align-top text-[17px] font-semibold @2xl:align-middle`}>{q > 10_000 ? "-" : angka(Math.max(0, q) * i.unitCost)}</td>
                   </tr>
                 );
               })}
@@ -151,9 +155,9 @@ export function NotaTable({
         })}
         <tfoot>
           <tr>
-            <td colSpan={5} className="px-2 py-2 @lg:px-3">
+            <td colSpan={5} className="px-[8px] py-2 @lg:px-3">
               <span className="flex items-baseline justify-between font-bold">
-                Jumlah <Total value={total} className="text-2xl" />
+                Jumlah <Total value={total} className="text-[min(1.5rem,7vw)]" />
               </span>
             </td>
           </tr>

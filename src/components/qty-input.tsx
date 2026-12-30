@@ -19,8 +19,8 @@ export function QtyInput({ label, value, changed, disabled, onChange }: { label:
         setText(typed);
         onChange(/^\d{1,7}$/.test(typed) ? Number(typed) : -1);
       }}
-      style={{ minWidth: `calc(${Math.max(3, text.length)}ch + 1rem)` }} // never cut a digit off a number the owner is about to approve
-      className={`h-11 w-full scroll-mt-24 scroll-mb-56 rounded-md border-2 bg-surface px-1.5 text-right text-lg ${changed ? "border-danger font-bold" : "border-nota-line font-semibold"}`}
+      style={{ minWidth: `calc(${Math.max(3, text.length)}ch + 16px)` }} // never cut a digit off a number the owner is about to approve
+      className={`h-11 w-full scroll-my-[min(1.25rem,2dvh)] rounded-md border-2 bg-surface px-[6px] text-right text-lg ${changed ? "border-danger font-bold" : "border-nota-line font-semibold"}`}
     />
   );
 }

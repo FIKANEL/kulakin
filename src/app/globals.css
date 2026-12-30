@@ -46,17 +46,41 @@
   :root {
     --tabbar: calc(4rem + env(safe-area-inset-bottom));
   }
-  /* While the on-screen keyboard is open the phone menu steps aside (data-keyboard is set in assistant-client). */
-  :root[data-keyboard] {
-    --tabbar: 0px;
+}
+/* While the on-screen keyboard is open the menus step aside, also on a phone held sideways (data-keyboard is set in assistant-client). */
+:root[data-keyboard] {
+  --tabbar: 0px;
+}
+:root[data-keyboard] .tabbar {
+  display: none;
+}
+:root[data-keyboard] .topbar {
+  position: static;
+}
+/* While a quantity is typed only the total and the reason stay above the keyboard. */
+:root[data-keyboard="qty"] .decide-buttons {
+  display: none;
+}
+
+/* Little room is left on a phone held sideways: when there is a reason, it goes before the budget line. */
+:root[data-keyboard="qty"] div:has(> [role="alert"]) .bar-info {
+  display: none;
+}
+
+/* Whatever gets the focus stops short of the sticky menu above and the menu or decision bar below. */
+html {
+  scroll-padding-block: 0.75rem calc(var(--tabbar) + 1rem);
+}
+@media (width >= 48rem) {
+  html {
+    scroll-padding-top: 5rem;
   }
-  :root[data-keyboard] .tabbar {
-    display: none;
-  }
-  /* While a quantity is typed only the total and the reason stay above the keyboard. */
-  :root[data-keyboard="qty"] .decide-buttons {
-    display: none;
-  }
+}
+html:has(.decide-buttons) {
+  scroll-padding-bottom: calc(var(--tabbar) + var(--bar, 9rem) + 1rem);
+}
+html[data-keyboard] {
+  scroll-padding-block: 0;
 }
 
 html,

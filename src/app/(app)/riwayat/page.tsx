@@ -33,6 +33,7 @@ const REQ_STATUS: Record<string, [Tone, string]> = {
 function actionLabel(action: string, detail: unknown) {
   const results = (detail as { results?: { status: string }[] } | null)?.results;
   if (results?.length && results.every((r) => r.status === "failed")) return "Pesanan gagal dikirim";
+  if (results?.some((r) => r.status === "failed")) return "Pesanan dikirim ke supplier, sebagian gagal";
   return ACTION_LABEL[action] ?? action;
 }
 
@@ -89,10 +90,11 @@ export default async function HistoryPage() {
                   <td className={`${td} hidden whitespace-nowrap text-ink-muted lg:table-cell`}>{formatWib(r.createdAt)}</td>
                   <td className={`${td} hidden xl:table-cell`}>{r.toolName === "submit_purchase_order" ? "Kirim pesanan ke supplier" : "Kirim pesan WhatsApp (simulasi)"}</td>
                   <td className={`${td} wrap-anywhere`}>
-                    <Link href={`/asisten?run=${r.runId}`} className="font-semibold text-accent underline underline-offset-4 hover:no-underline">
-                      {goal.length > 60 ? goal.slice(0, 60) + "..." : goal}
+                    <Link href={`/asisten?run=${r.runId}`} className="inline-flex min-h-11 items-center py-1 font-semibold sm:min-h-0 text-accent underline underline-offset-4 hover:no-underline">
+                      {(goal.length > 60 ? goal.slice(0, 60) + "..." : goal).replace(/Rp (?=\d)/g, "Rp\u00a0")}
                     </Link>
                     <p className="text-[15px] text-ink-muted lg:hidden">{formatWib(r.createdAt)}</p>
+                    {r.toolName !== "submit_purchase_order" && <p className="text-[15px] text-ink-muted xl:hidden">Kirim pesan WhatsApp (simulasi)</p>}
                     {r.decisionNote && <p className="mt-1 w-fit rounded bg-nota px-2 py-0.5 text-[15px]">Catatan Anda: {r.decisionNote}</p>}
                   </td>
                   <td className={tdNum}>
