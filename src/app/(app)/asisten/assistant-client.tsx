@@ -8,8 +8,11 @@ import { Check, LoaderCircle, Minus } from "lucide-react";
 import type { RunState, ApprovalCard } from "@/lib/agent/state";
 import { ownerBudget } from "@/lib/budget";
 import { angka, rupiah, formatWib } from "@/lib/format";
-import { NotaTable, Stamp, itemKey, notaProblem } from "@/components/nota";
+import { GaugeLegend, type StockNow } from "@/components/day-gauge";
+import { NotaTable, Stamp, Total, itemKey, notaProblem } from "@/components/nota";
+import { ProductArt } from "@/components/product-art";
 import { Badge, Card, CardHeader, primaryButton, secondaryButton, type Tone } from "@/components/ui";
+import { stockFrom } from "./findings";
 import { TracePanel, TOOL_LABEL } from "./trace";
 
 const EXAMPLES = [
@@ -41,6 +44,7 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
 }
 
 export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { initial: RunState | null; initialGoal: string; urgent: UrgentItem[]; recentRuns: RecentRun[] }) {
+  useRoomForKeyboard();
   const router = useRouter();
   const [state, setState] = useState<RunState | null>(initial);
   // The agent asked for the budget: put the request back in the box, so the owner only adds the number.
@@ -124,29 +128,30 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
   }, [pendingId]);
 
   const goalForm = (
-    <Card className="p-4">
-      <label htmlFor="goal" className="font-bold">
+    <Card className="p-4 sm:p-5">
+      <label htmlFor="goal" className="block font-display text-2xl leading-tight">
         {unanswered ? "Lengkapi permintaan Anda dengan satu angka budget" : state ? "Tugas berikutnya" : "Mau belanja apa, budgetnya berapa?"}
       </label>
       <textarea
         id="goal"
+        data-typing="goal"
         value={goal}
         onChange={(e) => setGoal(e.target.value)}
         rows={3}
         maxLength={500}
-        className="mt-2 w-full resize-none rounded border border-line-strong bg-surface px-3 py-2"
+        className="mt-3 w-full resize-none rounded-lg border-2 border-line-strong bg-surface px-3 py-2 text-lg leading-snug"
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void start(goal);
         }}
       />
-      <button onClick={() => void start(goal)} disabled={busy || goal.trim().length < 3} className={`${primaryButton} mt-2 w-full sm:w-auto`}>
+      <button onClick={() => void start(goal)} disabled={busy || goal.trim().length < 3} className={`${primaryButton} mt-2 w-full sm:w-auto sm:px-10`}>
         {busy ? "Memulai..." : "Kerjakan"}
       </button>
-      <p className="mt-5 text-sm text-ink-muted">Atau pakai contoh ini:</p>
+      <p className="mt-5 text-[15px] text-ink-muted">Atau pakai contoh ini:</p>
       <ul className="mt-1 divide-y divide-line border-y border-line">
         {EXAMPLES.map((ex) => (
           <li key={ex}>
-            <button onClick={() => setGoal(ex)} className="min-h-11 w-full py-2 text-left text-[15px] text-accent hover:underline">
+            <button onClick={() => setGoal(ex)} className="min-h-12 w-full py-2 text-left font-medium text-accent hover:underline">
               {ex}
             </button>
           </li>
@@ -167,14 +172,18 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
           <CardHeader title="Habis dalam 3 hari" hint="Ini yang akan didahulukan agen." />
           <ul className="divide-y divide-line">
             {urgent.map((u) => (
-              <li key={u.id} className="flex items-baseline justify-between gap-3 px-4 py-2 text-[15px]">
-                <span>{u.name}</span>
-                <span className="shrink-0 text-ink-muted tabular-nums">
-                  sisa {angka(u.qty)} {u.unit}, <b className="text-danger">{angka(u.days)} hari</b>
+              <li key={u.id} className="flex items-center gap-3 px-4 py-2">
+                <ProductArt name={u.name} unit={u.unit} className="w-8 shrink-0 text-ink-faint" />
+                <span className="min-w-0 flex-1 leading-snug">
+                  <span className="block font-semibold">{u.name}</span>
+                  <span className="text-[15px] text-ink-muted">
+                    sisa {angka(u.qty)} {u.unit}
+                  </span>
                 </span>
+                <b className="shrink-0 text-danger">{angka(u.days)} hari</b>
               </li>
             ))}
-            {urgent.length === 0 && <li className="px-4 py-4 text-[15px] text-ink-muted">Tidak ada. Stok aman.</li>}
+            {urgent.length === 0 && <li className="px-4 py-4 text-ink-muted">Tidak ada. Stok aman.</li>}
           </ul>
         </Card>
       </div>
@@ -182,23 +191,28 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
   }
 
   const finished = status === "completed" || status === "failed";
+  const running = status === "running" && !netError;
+  const stock = stockFrom(state.trace);
+  // Wide screens: the agent's work on the left, what it made and what the owner decides on the right.
+  // Phones: request, then the nota or the report, then the trace. While the agent works its trace comes first.
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-5">
+    <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
       <p className="sr-only" role="status">
         {RUN_STATUS[status ?? ""]?.[1]}
       </p>
-      <div className="flex flex-col gap-6 lg:col-span-3">
-        <Card>
-          <div className="flex items-start justify-between gap-3 px-4 pt-3">
-            <p className="min-w-0 text-lg leading-snug font-bold wrap-anywhere">{state.run.goal}</p>
-            <RunStatusBadge status={status === "awaiting_approval" && !pendingId ? "sending" : state.run.status} failedOrders={state.orders.some((o) => o.status !== "sent")} />
-          </div>
-          <Plan plan={state.run.plan} running={status === "running"} failed={status === "failed"} />
-        </Card>
+      <section className="order-1 self-start rounded-xl rounded-bl-sm bg-wall px-4 py-4 text-white sm:px-5" aria-label="Permintaan Anda">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-[15px] text-wall-text">Permintaan Anda</p>
+          <RunStatusBadge status={status === "awaiting_approval" && !pendingId ? "sending" : state.run.status} failedOrders={state.orders.some((o) => o.status !== "sent")} />
+        </div>
+        <p className="mt-1 text-xl leading-snug font-bold wrap-anywhere">{state.run.goal}</p>
+        <Plan plan={state.run.plan} running={status === "running"} failed={status === "failed"} />
+      </section>
 
+      <div className={`flex min-w-0 flex-col gap-6 lg:order-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 ${status === "running" ? "order-3" : "order-2"}`}>
         {status === "completed" && (
           <Card>
-            <div id="laporan" tabIndex={-1} className="scroll-mt-36 focus:outline-none md:scroll-mt-6">
+            <div id="laporan" tabIndex={-1} className="scroll-mt-4 focus:outline-none md:scroll-mt-20">
               <CardHeader title="Laporan agen" />
             </div>
             <OrderFacts state={state} />
@@ -208,7 +222,13 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
 
         {status === "failed" && <ErrorCard message={state.run.errorMessage ?? "Agen berhenti."} note={state.orders.length ? undefined : "Tidak ada pesanan yang dikirim. Anda bisa memberi tugas baru."} />}
 
-        {[...state.approvals].sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") || b.id - a.id).map((a) => (a.status === "pending" ? <PendingApproval key={a.id} card={a} runId={state.run.id} lastTry={state.approvals.some((x) => x.status === "rejected")} onDecided={decided} /> : <DecidedApproval key={a.id} card={a} />))}
+        {running && state.approvals.length === 0 && (
+          <p className="flex min-h-44 items-center justify-center rounded border-2 border-dashed border-line-strong px-8 py-10 text-center text-ink-muted lg:min-h-96">
+            <span className="max-w-xs">Kalau ada yang perlu dikirim, notanya muncul di sini dan menunggu persetujuan Anda.</span>
+          </p>
+        )}
+
+        {[...state.approvals].sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") || b.id - a.id).map((a) => (a.status === "pending" ? <PendingApproval key={a.id} card={a} runId={state.run.id} stock={stock} lastTry={state.approvals.some((x) => x.status === "rejected")} onDecided={decided} /> : <DecidedApproval key={a.id} card={a} />))}
 
         {netError && (
           <ErrorCard
@@ -227,8 +247,8 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
         <RecentRuns runs={recentRuns.filter((r) => r.id !== state.run.id)} />
       </div>
 
-      <div className="lg:sticky lg:top-6 lg:col-span-2">
-        <TracePanel trace={state.trace} running={status === "running" && !netError} />
+      <div className={`lg:order-3 lg:col-start-1 lg:row-start-2 ${status === "running" ? "order-2" : "order-3"}`}>
+        <TracePanel trace={state.trace} running={running} />
       </div>
     </div>
   );
@@ -244,30 +264,36 @@ function OrderFacts({ state }: { state: RunState }) {
     const messaged = approvals.some((a) => a.toolName === "send_notification" && a.status === "executed");
     return (
       <p className="border-b border-line px-4 py-3 last:border-b-0">
-        <b>Tidak ada pesanan yang dikirim.</b> {refused && (state.run.errorMessage ? `Anda menolak notanya, tetapi nota perbaikan belum sempat disusun: ${state.run.errorMessage}` : approvals.length > 1 ? "Nota perbaikannya juga Anda tolak. Satu tugas hanya punya satu nota perbaikan, jadi beri tugas baru kalau masih mau diubah." : "Anda menolaknya, jadi tidak ada uang yang keluar. Kalau mau, beri tugas baru dengan permintaan yang berbeda.")}
+        <b className="block font-display text-2xl leading-tight">Tidak ada pesanan yang dikirim.</b> {refused && (state.run.errorMessage ? `Anda menolak notanya, tetapi nota perbaikan belum sempat disusun: ${state.run.errorMessage}` : approvals.length > 1 ? "Nota perbaikannya juga Anda tolak. Satu tugas hanya punya satu nota perbaikan, jadi beri tugas baru kalau masih mau diubah." : "Anda menolaknya, jadi tidak ada uang yang keluar. Kalau mau, beri tugas baru dengan permintaan yang berbeda.")}
         {state.needsBudget && "Budgetnya belum jelas. Tulis lagi permintaannya dengan satu angka, misalnya: belanja stok, budget Rp 1.000.000. "}
         {!refused && !messaged && !state.needsBudget && !state.run.finalMessage && "Penjelasan agen tidak ditampilkan karena tidak cocok dengan catatan toko. Coba tulis ulang permintaannya. "}
         {messaged && "Pesan WhatsApp (simulasi) sudah tercatat di Riwayat."}
       </p>
     );
   }
+  const sent = orders.filter((o) => o.status === "sent");
+  const sentTotal = sent.reduce((sum, o) => sum + o.total, 0);
   return (
     <>
-    <ul className="divide-y divide-line border-b border-line last:border-b-0">
+      <p className="px-4 pt-3 pb-2 text-lg leading-snug font-semibold">
+        <span className="block font-display text-4xl leading-tight">{rupiah(sentTotal)}</span>
+        {sent.length === orders.length ? `terkirim ke ${sent.length} supplier.` : sent.length ? `terkirim. ${orders.length - sent.length} dari ${orders.length} pesanan tidak terkirim.` : "terkirim. Tidak ada pesanan yang sampai."}
+      </p>
+    <ul className="divide-y divide-line border-y border-line last:border-b-0">
       {orders.map((o) => (
-        <li key={o.poNumber} className="flex items-baseline justify-between gap-3 px-4 py-2">
+        <li key={o.poNumber} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
           <span>
-            <b>{o.supplier}</b> <span className="whitespace-nowrap text-sm text-ink-muted">{o.poNumber}</span>
-            {o.error && <span className="block text-sm text-danger">{o.error}</span>}
+            <b>{o.supplier}</b> <span className="whitespace-nowrap text-[15px] text-ink-muted">{o.poNumber}</span>
+            {o.error && <span className="block text-[15px] text-danger">{o.error}</span>}
           </span>
-          <span className="shrink-0 text-right tabular-nums">
+          <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-baseline sm:gap-2">
             {rupiah(o.total)} <Badge tone={ORDER_STATUS[o.status][0]}>{ORDER_STATUS[o.status][1]}</Badge>
           </span>
         </li>
       ))}
     </ul>
       {orders.some((o) => o.status !== "sent") && (
-        <p className="px-4 py-3 text-[15px]">Pengeluaran hanya dicatat untuk pesanan yang terkirim. Untuk mencoba lagi yang gagal, beri tugas baru.</p>
+        <p className="px-4 py-3">Pengeluaran hanya dicatat untuk pesanan yang terkirim. Untuk mencoba lagi yang gagal, beri tugas baru.</p>
       )}
     </>
   );
@@ -293,9 +319,9 @@ function Report({ text }: { text: string }) {
 
 function ErrorCard({ message, note, action }: { message: string; note?: string; action?: React.ReactNode }) {
   return (
-    <section role="alert" className="rounded border border-danger bg-danger-soft p-4">
-      <p className="font-bold text-danger">{message}</p>
-      {note && <p className="mt-1 text-[15px]">{note}</p>}
+    <section role="alert" className="rounded-lg border-2 border-danger bg-surface p-4">
+      <p className="text-lg leading-snug font-bold text-danger">{message}</p>
+      {note && <p className="mt-1">{note}</p>}
       {action && <div className="mt-3">{action}</div>}
     </section>
   );
@@ -315,32 +341,33 @@ function RunStatusBadge({ status, failedOrders }: { status: string; failedOrders
   return <Badge tone={tone}>{label}</Badge>;
 }
 
+// The checklist the agent wrote for itself, on the green card with the request.
 function Plan({ plan, running, failed }: { plan: RunState["run"]["plan"]; running: boolean; failed: boolean }) {
   if (plan.length === 0) {
-    return <p className="px-4 pt-1 pb-3 text-[15px] text-ink-muted">{running ? "Agen sedang menyusun rencana." : failed ? "Berhenti sebelum rencana selesai disusun." : "Dijawab langsung, tanpa rencana kerja."}</p>;
+    return <p className="mt-2 text-wall-text">{running ? "Agen sedang menyusun rencana." : failed ? "Berhenti sebelum rencana selesai disusun." : "Dijawab langsung, tanpa rencana kerja."}</p>;
   }
   return (
-    <ol className="px-4 pt-2 pb-3" aria-label="Rencana agen">
+    <ol className="mt-3 border-t border-white/25 pt-2" aria-label="Rencana agen">
       {plan.map((st) => (
-        <li key={st.id} className="flex items-start gap-2.5 py-1">
+        <li key={st.id} className="flex items-start gap-2.5 py-1 leading-snug">
           <span
-            className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm border ${
-              st.status === "done" ? "border-accent bg-accent text-white" : st.status === "in_progress" ? "border-2 border-accent" : "border-line-strong"
+            className={`mt-px flex size-5 shrink-0 items-center justify-center rounded border-2 transition-colors duration-200 ${
+              st.status === "done" ? "border-tag bg-tag text-wall-deep" : st.status === "in_progress" ? "border-tag" : "border-white/60"
             }`}
             role="img"
             aria-label={{ done: "selesai", in_progress: "sedang dikerjakan", skipped: "dilewati", pending: "belum" }[st.status]}
           >
-            {st.status === "done" && <Check size={14} strokeWidth={3} aria-hidden />}
+            {st.status === "done" && <Check size={14} strokeWidth={4} aria-hidden />}
             {st.status === "skipped" && <Minus size={14} aria-hidden />}
           </span>
-          <span className={st.status === "in_progress" ? "font-bold" : st.status === "skipped" ? "text-ink-faint line-through" : ""}>{st.title}</span>
+          <span className={st.status === "in_progress" ? "font-bold" : st.status === "skipped" ? "text-wall-text line-through" : ""}>{st.title}</span>
         </li>
       ))}
     </ol>
   );
 }
 
-function PendingApproval({ card, runId, lastTry, onDecided }: { card: ApprovalCard; runId: number; lastTry: boolean; onDecided: (message?: string) => Promise<void> }) {
+function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: ApprovalCard; runId: number; stock?: Record<number, StockNow>; lastTry: boolean; onDecided: (message?: string) => Promise<void> }) {
   const items = card.items ?? [];
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(items.map((i) => [itemKey(i), i.qty])));
   const [note, setNote] = useState("");
@@ -399,80 +426,167 @@ function PendingApproval({ card, runId, lastTry, onDecided }: { card: ApprovalCa
   }
 
   return (
-    <section id={`nota-${card.id}`} ref={box} tabIndex={-1} className="scroll-mt-36 md:scroll-mt-6 border border-nota-line bg-nota focus:outline-none" aria-label="Persetujuan diperlukan">
-      <div className="px-3 pt-3 pb-3 sm:px-4">
-        <h2 className="text-xl font-bold text-accent-strong">{items.length ? "Nota pesanan, menunggu persetujuan Anda" : `${TOOL_LABEL[card.toolName] ?? card.toolName}, menunggu persetujuan Anda`}</h2>
-        <p className="mt-1.5 leading-relaxed wrap-anywhere">{card.reason}</p>
-        {card.lostSales && !edited && card.lostSales.without > card.lostSales.with && (
-          <p className="mt-2 text-[15px]">
-            Kalau tidak belanja, penjualan yang hilang minggu ini kira-kira <b>{rupiah(card.lostSales.without)}</b>. Dengan nota ini <b>{rupiah(card.lostSales.with)}</b>.
-          </p>
-        )}
+    <section id={`nota-${card.id}`} ref={box} tabIndex={-1} className="nota-edge -mx-2 scroll-mt-3 bg-nota focus:outline-none sm:mx-0 md:scroll-mt-20" aria-label="Persetujuan diperlukan">
+      <div className={`grid gap-x-8 gap-y-3 px-3 pt-4 pb-3 sm:px-5 ${card.lostSales ? "xl:grid-cols-[1fr_17rem]" : ""}`}>
+        <div>
+          <h2 className="leading-tight text-accent-strong">
+            <span className="block font-display text-[2rem]">{items.length ? "Nota pesanan" : (TOOL_LABEL[card.toolName] ?? card.toolName)}</span>
+            <span className="sr-only">, </span>
+            <span className="text-lg font-bold">menunggu persetujuan Anda</span>
+          </h2>
+          <p className="mt-1.5 wrap-anywhere">{card.reason}</p>
+          <p className="font-semibold">Belum ada yang dikirim.{items.length > 0 && " Jumlah boleh diubah dulu."}</p>
+        </div>
+        {card.lostSales && card.lostSales.without > card.lostSales.with && <LostSales without={card.lostSales.without} withNota={card.lostSales.with} edited={edited} />}
       </div>
 
-      {card.deferred && card.deferred.length > 0 && !edited && (
-        <p className="px-3 pb-3 text-[15px] sm:px-4">
-          Belum kebagian budget: {card.deferred.slice(0, 3).join(", ")}
-          {card.deferred.length > 3 && ` dan ${card.deferred.length - 3} barang lain`}.
-        </p>
+      {items.length > 0 && stock && (
+        <div className="px-3 pb-2.5 sm:px-5">
+          <GaugeLegend />
+        </div>
       )}
-      {items.length > 0 && <NotaTable items={items} qty={qty} disabled={sending} onChange={(k, v) => {
+      {items.length > 0 && <NotaTable items={items} qty={qty} stock={stock} disabled={sending} onChange={(k, v) => {
         setError(null);
         setQty({ ...qty, [k]: v });
       }} />}
-      {card.message && <p className="border-y-2 border-accent bg-surface px-4 py-3 whitespace-pre-line">{card.message}</p>}
+      {card.message && <p className="border-y-2 border-accent bg-surface px-4 py-3 whitespace-pre-line sm:px-5">{card.message}</p>}
+      {card.deferred && card.deferred.length > 0 && <Deferred names={card.deferred} edited={edited} />}
 
-      <div className="px-3 py-3 sm:px-4">
-        {card.budget !== undefined && (
-          <p className={`text-[15px] ${overBudget ? "font-bold text-danger" : "text-ink-muted"}`}>
-            {overBudget ? `Lebih ${rupiah(overBudget)} dari budget ${rupiah(card.budget)}. Boleh dilanjutkan kalau memang mau.` : `Budget ${rupiah(card.budget)}, ${card.alreadySpent ? `sudah dipesan ${rupiah(card.alreadySpent)}, ` : ""}sisa ${rupiah(left - total)}.`}
+      {/* The decision stays in reach while the owner scrolls through the goods. */}
+      <div className="sticky bottom-[calc(var(--tabbar)+var(--keyboard))] z-10 border-2 border-accent bg-surface px-3 py-2.5 shadow-[0_-10px_20px_-14px_rgb(9_63_53/0.55)] sm:-mx-2 sm:px-5 sm:py-3">
+        {items.length > 0 && !rejecting && (
+          <p className="flex flex-wrap items-baseline justify-between gap-x-4 sm:float-left sm:block">
+            <Total value={total} className="text-[1.75rem] leading-tight sm:block" />
+            {card.budget !== undefined && (
+              <span className={overBudget ? "font-bold text-danger" : "text-[15px] text-ink-muted"}>
+                {overBudget ? `Lebih ${rupiah(overBudget)} dari budget ${rupiah(card.budget)}. Boleh dilanjutkan kalau memang mau.` : <>
+                  <span className="hidden sm:inline">Budget {rupiah(card.budget)}, </span>
+                  {card.alreadySpent ? `sudah dipesan ${rupiah(card.alreadySpent)}, ` : ""}sisa {rupiah(left - total)}
+                </>}
+              </span>
+            )}
           </p>
         )}
-        {(problem || error) && (
-          <p role="alert" className="mt-1 text-[15px] font-bold text-danger">
+        {(problem || error) && !rejecting && (
+          <p role="alert" className="leading-snug font-bold text-danger sm:text-right">
             {error ?? problem}
+          </p>
+        )}
+        {rejecting && error && (
+          <p role="alert" className="leading-snug font-bold text-danger">
+            {error}
           </p>
         )}
 
         {unsure ? (
-          <button onClick={() => void checkAgain()} className={`${primaryButton} mt-3`}>
-            Cek hasilnya
-          </button>
+          <div className="clear-both pt-2">
+            <p className="mb-2 text-[15px]">Pilihan Anda mungkin sudah sampai. Cek dulu sebelum memutuskan lagi.</p>
+            <button onClick={() => void checkAgain()} className={`${primaryButton} w-full sm:w-auto`}>
+              Cek hasilnya
+            </button>
+          </div>
         ) : rejecting ? (
           <form
-            className="mt-3"
             onSubmit={(e) => {
               e.preventDefault();
               void decide("reject");
             }}
           >
-            <label htmlFor={`note-${card.id}`} className="text-[15px]">
+            <label htmlFor={`note-${card.id}`} className="leading-snug font-semibold">
               {lastTry ? "Alasan menolak, boleh dikosongkan. Tugas ini akan ditutup." : "Apa yang perlu diubah? Agen menyusun satu nota baru. Kosongkan kalau batal saja."}
             </label>
-            <input id={`note-${card.id}`} autoFocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className="mt-1 h-11 w-full rounded border border-nota-line bg-surface px-3" />
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button disabled={sending} className="min-h-11 rounded bg-danger px-4 font-bold text-white disabled:opacity-60">
-                {sending ? "Menolak..." : note.trim() && !lastTry ? "Tolak dan minta perbaikan" : "Tolak pesanan"}
-              </button>
+            <input id={`note-${card.id}`} data-typing="note" autoFocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className="mt-1.5 h-12 w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-lg" />
+            <div className="mt-2 flex gap-2">
               <button type="button" onClick={() => setRejecting(false)} disabled={sending} className={secondaryButton}>
                 Kembali
+              </button>
+              <button disabled={sending} className={`${primaryButton} flex-1 bg-danger hover:bg-[#8f1d13] sm:flex-none`}>
+                {sending ? "Menolak..." : note.trim() && !lastTry ? "Tolak dan minta perbaikan" : "Tolak pesanan"}
               </button>
             </div>
           </form>
         ) : (
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className={`decide-buttons flex gap-2 ${items.length ? "mt-2 sm:justify-end" : ""} ${problem || error ? "" : "sm:mt-0"}`}>
+            <button onClick={() => setRejecting(true)} disabled={sending} className={secondaryButton}>
+              Tolak
+            </button>
             <button onClick={() => void decide("approve")} disabled={sending || !!problem} className={`${primaryButton} flex-1 sm:flex-none`}>
               {sending && <LoaderCircle size={18} className="animate-spin" aria-hidden />}
               {sending ? "Mengirim..." : edited ? "Setujui yang sudah diubah" : items.length ? "Setujui dan kirim" : "Setujui"}
             </button>
-            <button onClick={() => setRejecting(true)} disabled={sending} className={secondaryButton}>
-              Tolak
-            </button>
           </div>
         )}
-        <p className="mt-2 text-sm text-ink-muted">{unsure ? "Pilihan Anda mungkin sudah sampai. Cek dulu sebelum memutuskan lagi." : "Belum ada yang dikirim. Jumlah boleh diubah dulu."}</p>
       </div>
     </section>
+  );
+}
+
+// Phones: when the on-screen keyboard opens, keep the edited line in view and the approve bar above the keyboard.
+// Android shortens the page by itself (interactiveWidget in layout.tsx); iPhones only cover it, so the covered height is measured.
+// The layout follows the keyboard, not the focus: a tap on a button takes the focus away first, and if the bar moved
+// at that moment the tap would land next to the button.
+function useRoomForKeyboard() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const view = window.visualViewport;
+    if (!view) return;
+    let tallest = window.innerHeight;
+    let width = window.innerWidth;
+    const sync = () => {
+      tallest = window.innerWidth === width ? Math.max(tallest, window.innerHeight) : window.innerHeight; // a turned phone starts over
+      width = window.innerWidth;
+      const covered = view.scale > 1.05 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop);
+      const field = document.activeElement instanceof HTMLElement && document.activeElement.dataset.typing ? document.activeElement : null;
+      const open = covered > 80 || tallest - window.innerHeight > 160;
+      root.style.setProperty("--keyboard", covered > 80 ? `${Math.round(covered)}px` : "0px");
+      if (!open) delete root.dataset.keyboard;
+      else if (field) root.dataset.keyboard = field.dataset.typing;
+      if (open && field?.dataset.typing === "qty") field.scrollIntoView({ block: "start" });
+    };
+    view.addEventListener("resize", sync);
+    document.addEventListener("focusin", sync);
+    return () => {
+      view.removeEventListener("resize", sync);
+      document.removeEventListener("focusin", sync);
+      root.style.removeProperty("--keyboard");
+      delete root.dataset.keyboard;
+    };
+  }, []);
+}
+
+// Two bars from the same start: what is lost without shopping, and with this nota.
+function LostSales({ without, withNota, edited }: { without: number; withNota: number; edited: boolean }) {
+  const bar = (label: string, value: number) => (
+    <span className="relative mt-1 flex justify-between gap-3 bg-white/70 px-2 py-1">
+      <span className="absolute inset-y-0 left-0 bg-nota-bar" style={{ width: `${(value / without) * 100}%` }} aria-hidden />
+      <span className="relative">{label}</span> <b className="relative">{rupiah(value)}</b>
+    </span>
+  );
+  return (
+    <div className="self-end text-[15px]">
+      {edited ? "Penjualan yang hilang minggu ini, dihitung sebelum nota diubah" : <>Penjualan yang hilang minggu ini, <span className="whitespace-nowrap">kira-kira</span></>}
+      {bar("tidak belanja", without)}
+      {bar("dengan nota ini", withNota)}
+    </div>
+  );
+}
+
+function Deferred({ names, edited }: { names: string[]; edited: boolean }) {
+  const lead = edited ? "Belum kebagian budget di nota semula" : "Belum kebagian budget";
+  if (names.length <= 4) return <p className="px-3 py-3 sm:px-5">{`${lead}: ${names.join(", ")}.`}</p>;
+  return (
+    <details className="group px-3 py-1.5 sm:px-5">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden">
+        <span>
+          {lead}: {names.slice(0, 3).join(", ")}
+          <span className="group-open:hidden">
+            {" "}
+            dan <span className="font-semibold text-accent underline underline-offset-4">{names.length - 3} barang lain</span>.
+          </span>
+          <span className="hidden group-open:inline">, {names.slice(3).join(", ")}.</span>
+        </span>
+      </summary>
+    </details>
   );
 }
 
@@ -482,13 +596,13 @@ function DecidedApproval({ card }: { card: ApprovalCard }) {
   const failed = card.status === "failed";
   const partial = card.status === "partial";
   return (
-    <section className="border border-nota-line bg-nota" aria-label="Pesanan yang sudah diputuskan">
-      <div className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4">
-        <h2 className="text-lg font-bold text-accent-strong">{items.length ? "Nota pesanan" : TOOL_LABEL[card.toolName]}</h2>
+    <section className="nota-edge -mx-2 bg-nota sm:mx-0" aria-label="Pesanan yang sudah diputuskan">
+      <div className="flex min-h-20 items-center justify-between gap-3 px-3 py-3 sm:px-5">
+        <h2 className="font-display text-[1.75rem] leading-tight text-accent-strong">{items.length ? "Nota pesanan" : TOOL_LABEL[card.toolName]}</h2>
         <Stamp text={rejected ? "Ditolak" : failed ? "Gagal kirim" : partial ? "Terkirim sebagian" : card.status === "approved" ? "Disetujui" : "Terkirim"} tone={rejected || failed || partial ? "danger" : "ok"} />
       </div>
       {items.length > 0 && <NotaTable items={items} qty={Object.fromEntries(items.map((i) => [itemKey(i), i.qty]))} />}
-      {card.message && <p className="border-t-2 border-accent bg-surface px-4 py-3 whitespace-pre-line">{card.message}</p>}
+      {card.message && <p className="border-t-2 border-accent bg-surface px-4 py-3 whitespace-pre-line sm:px-5">{card.message}</p>}
     </section>
   );
 }
@@ -501,10 +615,10 @@ function RecentRuns({ runs }: { runs: RecentRun[] }) {
       <ul className="divide-y divide-line">
         {runs.map((r) => (
           <li key={r.id}>
-            <Link href={`/asisten?run=${r.id}`} className="flex items-start justify-between gap-3 px-4 py-2.5 text-[15px] hover:bg-sunken">
+            <Link href={`/asisten?run=${r.id}`} className="flex min-h-12 items-start justify-between gap-3 px-4 py-2.5 hover:bg-sunken">
               <span className="min-w-0">
                 <span className="block truncate">{r.goal}</span>
-                <span className="text-sm text-ink-muted">{formatWib(r.createdAt)}</span>
+                <span className="text-[15px] text-ink-muted">{formatWib(r.createdAt)}</span>
               </span>
               <RunStatusBadge status={r.status} failedOrders={r.failedOrders} />
             </Link>

@@ -1,10 +1,11 @@
 "use client";
-// Agent trace: every model turn, the tools it called with real input and output, and the owner's decisions.
-import { useEffect, useRef } from "react";
-import { ChevronRight, LoaderCircle } from "lucide-react";
+// Agent trace: what the agent did and found, step by step, and the owner's decisions. The real input and output of every
+// tool call stay one tap away under "Data mentah".
+import type { ReactNode } from "react";
+import { Check, LoaderCircle, Pause, PenLine, X } from "lucide-react";
 import type { TraceEntry } from "@/lib/agent/state";
 import { angka } from "@/lib/format";
-import { Badge, Card, type Tone } from "@/components/ui";
+import { finding, type ToolEntry } from "./findings";
 
 export const TOOL_LABEL: Record<string, string> = {
   set_plan: "Menyusun rencana",
@@ -16,97 +17,128 @@ export const TOOL_LABEL: Record<string, string> = {
   send_notification: "Mengirim pesan WhatsApp (simulasi)",
 };
 
-type ToolEntry = Extract<TraceEntry, { type: "tool" }>;
-
-const STATE: Record<ToolEntry["state"], [Tone, string]> = {
-  running: ["neutral", "berjalan"],
-  done: ["neutral", ""],
-  error: ["danger", "gagal"],
-  awaiting_approval: ["warn", "menunggu izin"],
-  rejected: ["danger", "ditolak"],
-  approved: ["ok", "diizinkan"],
+const STATE: Record<ToolEntry["state"], string> = {
+  running: "berjalan",
+  done: "",
+  error: "gagal",
+  awaiting_approval: "menunggu izin",
+  rejected: "ditolak",
+  approved: "diizinkan",
 };
 
 export function TracePanel({ trace: all, running }: { trace: TraceEntry[]; running: boolean }) {
   // Ticking the checklist is already visible in the plan itself, so those calls are left out here.
-  const trace = all.filter((t) => t.type !== "tool" || t.name !== "update_plan");
+  const trace = all.filter((t) => t.type !== "goal" && (t.type !== "tool" || t.name !== "update_plan"));
+  // The log keeps the result with the request, so "sent" would stand above the approval that allowed it. Show the yes first.
+  for (let i = 1; i < trace.length; i++) {
+    const [asked, yes] = [trace[i - 1], trace[i]];
+    if (yes.type === "decision" && yes.decision === "approve" && asked.type === "tool") trace.splice(i - 1, 2, yes, asked);
+  }
   const turns: TraceEntry[] = trace.filter((t) => t.type === "thought");
   const tools = trace.filter((t) => t.type === "tool");
   const seconds = turns.reduce((sum, t) => sum + (t.type === "thought" ? (t.durationMs ?? 0) : 0), 0) / 1000;
-  // Follow the newest step while the agent works (the list scrolls on its own on desktop).
-  const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [trace.length]);
+  // Each model turn is mentioned at the steps it asked for, not as a row of its own.
+  const turnOf = (seq: number) => turns.filter((t) => t.seq < seq).length;
   return (
-    <Card>
-      <div className="border-b border-line px-4 py-3">
-        <h2 className="font-bold">Jejak agen</h2>
-        <p className="mt-0.5 text-sm text-ink-muted tabular-nums">
-          Yang dibaca dan dihitung agen: {tools.length} langkah, {angka(seconds)} detik. Ketuk baris untuk melihat datanya.
-        </p>
-      </div>
-      <ol ref={list} className="lg:max-h-[70vh] lg:overflow-y-auto">
+    <section id="jejak">
+      <h2 className="font-display text-2xl leading-tight">Jejak agen</h2>
+      <p className="mt-0.5 mb-4 text-[15px] text-ink-muted">
+        {tools.length} langkah, model berpikir {angka(seconds)} detik.
+      </p>
+      <ol className="relative">
         {trace.map((t) => (
-          <Row key={`${t.type}-${t.seq}`} entry={t} turn={turns.indexOf(t) + 1} />
+          <Row key={`${t.type}-${t.seq}`} entry={t} turn={turnOf(t.seq)} />
         ))}
         {running && (
-          <li className="flex items-center gap-2 px-4 py-3 text-[15px] text-ink-muted">
-            <LoaderCircle size={16} className="animate-spin" aria-hidden /> Menunggu jawaban model
-          </li>
+          <Node icon={<LoaderCircle size={18} className="animate-spin" aria-hidden />} tone="now" title="Menunggu jawaban model" />
         )}
       </ol>
-    </Card>
+    </section>
+  );
+}
+
+const nodeTone = {
+  done: "bg-wall text-white",
+  now: "border-2 border-wall bg-surface text-wall",
+  owner: "border-2 border-accent bg-nota text-accent",
+  bad: "bg-danger text-white",
+} as const;
+
+// One step on the line. The line itself is the left border between two nodes.
+function Node({ icon, tone, title, children }: { icon: ReactNode; tone: keyof typeof nodeTone; title: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="appear group/node relative pb-4 pl-11 last:pb-0">
+      <span className="absolute top-8 bottom-0 left-[14px] w-0.5 bg-line group-last/node:hidden" aria-hidden />
+      <span className={`absolute top-0 left-0 flex size-[30px] items-center justify-center rounded-full ${nodeTone[tone]}`} aria-hidden>
+        {icon}
+      </span>
+      <div className="min-h-[30px] pt-0.5">
+        <p className="text-[17px] leading-snug font-bold">{title}</p>
+        {children}
+      </div>
+    </li>
   );
 }
 
 function Row({ entry, turn }: { entry: TraceEntry; turn: number }) {
   if (entry.type === "goal") return null; // already shown as the page title
-  if (entry.type === "thought") {
-    return (
-      <li className="flex justify-between border-t border-line bg-sunken px-4 py-1 text-sm text-ink-muted tabular-nums first:border-t-0">
-        <span>Giliran {turn}{entry.callCount === 0 ? ", menulis laporan" : ""}</span>
-        <span>{entry.durationMs ? `${angka(entry.durationMs / 1000)} detik` : ""}</span>
-      </li>
-    );
-  }
+  if (entry.type === "thought") return entry.callCount === 0 ? <Node icon={<PenLine size={16} aria-hidden />} tone="done" title="Menulis laporan" /> : null;
   if (entry.type === "decision") {
     const verb = entry.decision === "reject" ? "menolak" : entry.edited ? "mengubah jumlah, lalu menyetujui" : "menyetujui";
     return (
-      <li className="border-t border-nota-line bg-nota px-4 py-2.5 text-[15px] font-bold wrap-anywhere">
-        Pemilik {verb}
-        {entry.note ? <span className="font-normal">: {entry.note}</span> : null}
-      </li>
+      <Node icon={entry.decision === "reject" ? <X size={18} strokeWidth={3} aria-hidden /> : <PenLine size={16} aria-hidden />} tone="owner" title={<span className="text-accent-strong">Pemilik {verb}</span>}>
+        {entry.note && <p className="mt-1 w-fit rounded bg-nota px-2 py-0.5 wrap-anywhere">{entry.note}</p>}
+      </Node>
     );
   }
-  if (entry.type === "error") return <li className="border-t border-line bg-danger-soft px-4 py-2.5 text-[15px] text-danger">{entry.message}</li>;
+  if (entry.type === "error") {
+    return (
+      <Node icon={<X size={18} strokeWidth={3} aria-hidden />} tone="bad" title="Agen berhenti">
+        <p className="text-danger">{entry.message}</p>
+      </Node>
+    );
+  }
 
-  const [tone, label] = STATE[entry.state];
+  const waiting = entry.state === "awaiting_approval";
+  const bad = entry.state === "error" || entry.state === "rejected";
+  const found = finding(entry);
   return (
-    <li className="border-t border-line">
+    <Node
+      icon={waiting ? <Pause size={16} fill="currentColor" aria-hidden /> : entry.state === "running" ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : bad ? <X size={18} strokeWidth={3} aria-hidden /> : <Check size={18} strokeWidth={3} aria-hidden />}
+      tone={waiting ? "owner" : bad ? "bad" : entry.state === "running" ? "now" : "done"}
+      title={
+        <>
+          {TOOL_LABEL[entry.name] ?? entry.name}
+          {STATE[entry.state] && <span className={`font-medium ${bad ? "text-danger" : waiting ? "text-accent-strong" : "text-ink-muted"}`}>, {STATE[entry.state]}</span>}
+        </>
+      }
+    >
+      {found && <div className="text-ink-muted [&_b]:font-semibold [&_b]:text-ink">{found}</div>}
       <details className="group">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-1.5 hover:bg-sunken [&::-webkit-details-marker]:hidden">
-          <ChevronRight size={16} className="shrink-0 text-ink-faint group-open:rotate-90" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className={`block text-[15px] ${entry.risk === "META" ? "text-ink-muted" : "font-medium"}`}>{TOOL_LABEL[entry.name] ?? entry.name}</span>
-            <code className="block truncate font-mono text-[13px] text-ink-faint">{entry.name}</code>
-          </span>
-          {label ? <Badge tone={tone}>{label}</Badge> : <span className="shrink-0 text-sm text-ink-faint tabular-nums">{entry.durationMs ?? 0} ms</span>}
+        <summary className="-ml-1 flex min-h-11 w-fit cursor-pointer list-none items-center rounded px-1 text-[15px] text-accent underline decoration-line-strong underline-offset-4 hover:decoration-accent md:min-h-8 [&::-webkit-details-marker]:hidden">
+          <span className="group-open:hidden">Data mentah</span>
+          <span className="hidden group-open:inline">Tutup data mentah</span>
         </summary>
-        <div className="space-y-2 px-4 pb-3">
+        <div className="space-y-2 pb-1">
+          <p className="text-[15px] text-ink-muted">
+            <code className="font-mono text-sm">{entry.name}</code>, giliran {turn}
+            {entry.durationMs !== null && `, ${entry.durationMs} ms`}
+          </p>
           <JsonBlock label="Input" value={entry.args} />
           <JsonBlock label="Output" value={entry.output ?? "Ditahan. Belum dijalankan sampai pemilik memutuskan."} />
         </div>
       </details>
-    </li>
+    </Node>
   );
 }
 
 function JsonBlock({ label, value }: { label: string; value: unknown }) {
   return (
     <div>
-      <p className="mb-1 text-sm text-ink-muted">{label}</p>
-      <pre className="max-h-64 overflow-auto rounded-sm bg-sunken p-2 font-mono text-[13px] leading-snug">{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>
+      <p className="mb-1 text-[15px] text-ink-muted">{label}</p>
+      <pre tabIndex={0} aria-label={label} className="max-h-64 overflow-auto rounded bg-sunken p-2 font-mono text-[13px] leading-snug">
+        {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
+      </pre>
     </div>
   );
 }

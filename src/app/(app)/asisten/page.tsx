@@ -6,7 +6,7 @@ import { getSession } from "@/lib/auth";
 import { parseId } from "@/lib/api";
 import { getRunState, listRuns } from "@/lib/agent/state";
 import { getInventory } from "@/lib/store-data";
-import { PageHeader } from "@/components/ui";
+import { Page, PageHeader } from "@/components/ui";
 import { AssistantClient } from "./assistant-client";
 
 export const metadata = { title: "Asisten" };
@@ -40,10 +40,10 @@ export default async function AssistantPage({ searchParams }: PageProps<"/asiste
     .map((r) => ({ id: r.productId, name: r.name, qty: r.qty + r.incomingQty, unit: r.unit, days: r.daysWithIncoming! }));
 
   return (
-    <>
+    <Page>
       <PageHeader title="Asisten kulakan" description="Tidak ada pesanan atau pesan yang terkirim sebelum Anda setujui." />
       {run !== undefined && !initial && (
-        <p role="alert" className="mb-6 rounded border border-line-strong bg-surface px-4 py-3 text-[15px]">
+        <p role="alert" className="mb-6 rounded-lg border-2 border-line-strong bg-surface px-4 py-3">
           Tugas itu tidak ditemukan. Mungkin data demo sudah direset. Anda bisa memberi tugas baru di bawah.
         </p>
       )}
@@ -54,6 +54,6 @@ export default async function AssistantPage({ searchParams }: PageProps<"/asiste
         urgent={urgent}
         recentRuns={runs.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))}
       />
-    </>
+    </Page>
   );
 }
