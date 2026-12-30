@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import { getInventory, getSalesSummary, getRecentPurchaseOrders, getExpensesSince } from "@/lib/store-data";
+import { getInventory, getSalesSummary, getRecentPurchaseOrders, getExpensesSince, type InventoryRow } from "@/lib/store-data";
 import { lostSalesNext7Days } from "@/lib/purchase-planner";
 import { angka, daysText, rupiah, formatWib, todayWib } from "@/lib/format";
 import { resetDemo } from "@/app/actions";
-import { Card, CardHeader, StockBadge, Table, th, td, tdNum, Badge, EmptyState, primaryButton, secondaryButton } from "@/components/ui";
+import { ProductArt } from "@/components/product-art";
+import { Badge, Page, secondaryButton, wallButton } from "@/components/ui";
 
 export const metadata = { title: "Ringkasan" };
 
@@ -34,113 +35,119 @@ export default async function SummaryPage() {
 
   return (
     <>
-      <section className="flex flex-col gap-5 border-b-2 border-accent pb-6 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <h1 className="text-[15px] text-ink-muted">{inventory.some((r) => r.incomingQty > 0) ? "Sesudah pesanan yang sudah dikirim, penjualan" : "Kalau minggu ini tidak kulakan, penjualan"} yang hilang karena stok kosong kira-kira</h1>
-          <p className="mt-1 text-4xl font-extrabold tabular-nums sm:text-5xl">{rupiah(lost)}</p>
-          <p className="mt-2 max-w-xl text-[15px] text-ink-muted">
-            Nilai omzet, belum dikurangi modal. Dihitung dari rata-rata penjualan 4 minggu dikurangi stok dan pesanan yang sedang dikirim. {critical.length} barang habis dalam 3 hari
-            {critical[0] ? `, paling cepat ${critical[0].name}` : ""}.
-          </p>
-        </div>
-        <Link href={`/asisten?tujuan=${encodeURIComponent(DEFAULT_GOAL)}`} className={`${primaryButton} shrink-0`}>
-          Siapkan belanja stok
-        </Link>
-      </section>
-
-      <dl className="grid grid-cols-1 border-b border-line sm:grid-cols-3 sm:divide-x sm:divide-line">
-        <Fact label="Omzet 7 hari terakhir" value={thisWeek ? rupiah(thisWeek.revenue) : "-"} note={change === null ? "" : change === 0 ? "sama dengan minggu sebelumnya" : `${change > 0 ? "naik" : "turun"} ${Math.abs(change)}% dari minggu sebelumnya`} />
-        <Fact label="Nilai jual barang lambat" value={rupiah(slowValue)} note={`${slow.length} barang dengan stok lebih dari 6 minggu`} />
-        <Fact label="Kulakan lewat Kulakin bulan ini" value={rupiah(spentThisMonth)} note="belanja di luar aplikasi tidak tercatat" />
-      </dl>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader title="Yang harus segera dibeli" hint="Paling cepat habis di atas. Barang yang sudah dipesan ikut dihitung." />
-          {low.length === 0 ? (
-            <EmptyState>Semua stok cukup untuk seminggu ke depan.</EmptyState>
-          ) : (
-            <Table
-              head={
-                <tr>
-                  <th className={th}>Barang</th>
-                  <th className={`${th} text-right`}>Stok</th>
-                  <th className={`${th} hidden text-right xl:table-cell`}>Laku per minggu</th>
-                  <th className={`${th} text-right`}>Habis dalam</th>
-                  <th className={`${th} hidden sm:table-cell`}>Status</th>
-                </tr>
-              }
-            >
-              {low.slice(0, 10).map((r) => (
-                <tr key={r.productId}>
-                  <td className={td}>{r.name}</td>
-                  <td className={tdNum}>
-                    {angka(r.qty)} <span className="text-ink-faint">{r.unit}</span>
-                    {r.incomingQty > 0 && <span className="block text-sm text-ink-muted">+{angka(r.incomingQty)} dipesan</span>}
-                  </td>
-                  <td className={`${tdNum} hidden xl:table-cell`}>{angka(r.avgWeeklySales)}</td>
-                  <td className={`${tdNum} ${r.status === "menipis" ? "" : "font-bold text-danger"}`}>{daysText(r.daysWithIncoming)}</td>
-                  <td className={`${td} hidden sm:table-cell`}>
-                    <StockBadge status={r.status} />
-                  </td>
-                </tr>
-              ))}
-            </Table>
-          )}
-          {low.length > 10 && (
-            <p className="border-t border-line px-4 py-3 text-[15px]">
-              <Link href="/stok" className="font-medium text-accent underline underline-offset-2">
-                Lihat {low.length - 10} barang lain di Stok
-              </Link>
+      {/* The wall of the shop. On phones the shelf comes right after the button, the three facts below it. */}
+      <section className="on-wall bg-wall text-white">
+        <div className="awning" aria-hidden />
+        <div className="mx-auto grid max-w-7xl gap-x-14 gap-y-8 px-4 pt-5 pb-8 md:px-8 md:pt-7 md:pb-10 lg:grid-cols-[24rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+          <div>
+            <h1 className="text-lg leading-snug font-medium">{inventory.some((r) => r.incomingQty > 0) ? "Sesudah pesanan yang sudah dikirim, penjualan" : "Kalau minggu ini tidak kulakan, penjualan"} yang hilang karena stok kosong kira-kira</h1>
+            <p className="mt-2 font-display text-[clamp(2.6rem,13.8vw,3.75rem)] leading-none whitespace-nowrap text-tag">{rupiah(lost)}</p>
+            <p className="mt-3 text-wall-text">
+              Nilai omzet, belum dikurangi modal. Dihitung dari rata-rata penjualan 4 minggu dikurangi stok dan pesanan yang sedang dikirim. {critical.length} barang habis dalam 3 hari
+              {critical[0] ? `, paling cepat ${critical[0].name}` : ""}.
             </p>
-          )}
-        </Card>
+            <Link href={`/asisten?tujuan=${encodeURIComponent(DEFAULT_GOAL)}`} className={`${wallButton} mt-5 w-full sm:w-auto`}>
+              Siapkan belanja stok
+            </Link>
+          </div>
 
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader title="Pesanan terakhir" />
-            {pos.length === 0 ? (
-              <EmptyState>Belum ada pesanan. Setelah Anda menyetujui nota, pesanan muncul di sini.</EmptyState>
+          <div className="lg:row-span-2">
+            <h2 className="font-display text-[1.75rem] leading-tight">Yang harus segera dibeli</h2>
+            <p className="mt-0.5 text-[15px] text-wall-text">Satu gambar = stok cukup kira-kira satu hari, satu rak = seminggu. Barang yang sudah dipesan ikut dihitung.</p>
+            {low.length === 0 ? (
+              <p className="mt-4 text-lg">Semua stok cukup untuk seminggu ke depan.</p>
             ) : (
-              <ul className="divide-y divide-line">
-                {pos.map((po) => (
-                  <li key={po.id} className="px-4 py-2.5 text-[15px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold">{po.supplierName}</span>
-                      <Badge tone={po.status === "sent" ? "ok" : po.status === "failed" ? "danger" : "warn"}>
-                        {po.status === "sent" ? "Terkirim" : po.status === "failed" ? "Gagal" : po.status === "unknown" ? "Belum pasti" : "Diproses"}
-                      </Badge>
-                    </div>
-                    <p className="tabular-nums">{rupiah(po.total)}</p>
-                    <p className="text-sm text-ink-muted">
-                      PO-{String(po.id).padStart(4, "0")}, {formatWib(po.createdAt)}
-                    </p>
-                  </li>
+              <ul className="grid gap-x-8 md:grid-cols-2">
+                {low.slice(0, 10).map((r) => (
+                  <ShelfRow key={r.productId} item={r} />
                 ))}
               </ul>
             )}
-          </Card>
+            {low.length > 10 && (
+              <Link href="/stok" className="mt-4 inline-flex min-h-11 items-center font-semibold underline underline-offset-4 hover:no-underline">
+                Lihat {low.length - 10} barang lain di Stok
+              </Link>
+            )}
+          </div>
 
-          {/* Two steps without JavaScript: open the box, then confirm. */}
-          <details className="px-1">
-            <summary className="w-fit cursor-pointer py-2 text-[15px] font-medium text-accent underline underline-offset-2">Reset data demo</summary>
-            <form action={resetDemo} className="mt-1">
-              <p className="mb-2 text-sm text-ink-muted">Semua pesanan dan riwayat di toko demo Anda dihapus, lalu stok kembali ke awal. Toko pengunjung lain tidak berubah.</p>
-              <button className={`${secondaryButton} text-[15px]`}>Ya, reset toko demo saya</button>
-            </form>
-          </details>
+          <dl className="self-start border-b border-white/25">
+            <Fact label="Omzet 7 hari terakhir" value={thisWeek ? rupiah(thisWeek.revenue) : "-"} note={change === null ? "" : change === 0 ? "sama dengan minggu sebelumnya" : `${change > 0 ? "naik" : "turun"} ${Math.abs(change)}% dari minggu sebelumnya`} />
+            <Fact label="Nilai jual barang lambat" value={rupiah(slowValue)} note={`${slow.length} barang dengan stok lebih dari 6 minggu`} />
+            <Fact label="Kulakan lewat Kulakin bulan ini" value={rupiah(spentThisMonth)} note="belanja di luar aplikasi tidak tercatat" />
+          </dl>
         </div>
-      </div>
+      </section>
+
+      <Page className="grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section>
+          <h2 className="font-display text-2xl leading-tight">Pesanan terakhir</h2>
+          {pos.length === 0 ? (
+            <p className="mt-1 text-ink-muted">Belum ada pesanan. Setelah Anda menyetujui nota, pesanan muncul di sini.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-line border-y border-line">
+              {pos.map((po) => (
+                <li key={po.id} className="flex items-start justify-between gap-3 py-2.5">
+                  <span>
+                    <span className="block font-semibold">{po.supplierName}</span>
+                    <span className="text-[15px] text-ink-muted">
+                      PO-{String(po.id).padStart(4, "0")}, {formatWib(po.createdAt)}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+                    <span className="font-semibold">{rupiah(po.total)}</span>
+                    <Badge tone={po.status === "sent" ? "ok" : po.status === "failed" ? "danger" : "warn"}>
+                      {po.status === "sent" ? "Terkirim" : po.status === "failed" ? "Gagal" : po.status === "unknown" ? "Belum pasti" : "Diproses"}
+                    </Badge>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Two steps without JavaScript: open the box, then confirm. */}
+        <details className="self-start">
+          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center font-semibold text-accent underline underline-offset-4 hover:no-underline [&::-webkit-details-marker]:hidden">Reset data demo</summary>
+          <form action={resetDemo}>
+            <p className="mb-3 text-[15px] text-ink-muted">Semua pesanan dan riwayat di toko demo Anda dihapus, lalu stok kembali ke awal. Toko pengunjung lain tidak berubah.</p>
+            <button className={secondaryButton}>Ya, reset toko demo saya</button>
+          </form>
+        </details>
+      </Page>
     </>
+  );
+}
+
+// One good on its own shelf: seven places for seven days, filled as far as the stock reaches.
+function ShelfRow({ item }: { item: InventoryRow }) {
+  const days = item.daysWithIncoming ?? 0;
+  return (
+    <li className="pt-4">
+      <span className="grid h-14 grid-cols-7 gap-1 px-1.5 text-[#86bfb0]" aria-hidden>
+        {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+          <ProductArt key={day} name={item.name} unit={item.unit} fill={Math.max(0, Math.min(1, days - day))} className="mx-auto h-14" />
+        ))}
+      </span>
+      <span className="flex items-center justify-between gap-2 border-b-[5px] border-shelf-edge bg-shelf px-2 py-1 text-[#2a1a04]">
+        <span className="min-w-0 leading-snug">
+          <b className="font-bold">{item.name}</b>{" "}
+          <span className="text-[15px]">
+            sisa {angka(item.qty)} {item.unit}
+            {item.incomingQty > 0 && `, ${angka(item.incomingQty)} dipesan`}
+          </span>
+        </span>
+        <b className={`shrink-0 rounded px-2 py-0.5 ${item.status === "menipis" ? "bg-white" : "bg-danger text-white"}`}>{item.status === "habis" ? "habis" : daysText(item.daysWithIncoming)}</b>
+      </span>
+    </li>
   );
 }
 
 function Fact({ label, value, note }: { label: string; value: string; note: string }) {
   return (
-    <div className="border-t border-line py-4 first:border-t-0 sm:border-t-0 sm:px-5 sm:first:pl-0">
-      <dt className="text-sm text-ink-muted">{label}</dt>
-      <dd className="mt-0.5 text-xl font-bold tabular-nums">{value}</dd>
-      <dd className="text-sm text-ink-muted">{note}</dd>
+    <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 border-t border-white/25 py-2.5">
+      <dt className="text-[15px] text-wall-text">{label}</dt>
+      <dd className="text-xl font-bold">{value}</dd>
+      <dd className="col-span-2 text-[15px] text-wall-text">{note}</dd>
     </div>
   );
 }
