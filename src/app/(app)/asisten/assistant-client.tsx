@@ -398,6 +398,10 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
     wasRejecting.current = rejecting;
   }, [rejecting]);
 
+  const [wholeReason, setWholeReason] = useState(lastTry); // an improved order says what was changed, so show all of it
+  const { ref: reason, cut } = useCutText();
+  const canReadMore = (card.items?.length ?? 0) > 0 && !wholeReason && cut;
+  const leftOut = card.deferred?.length ?? 0;
   const bar = useBarHeight();
   useEffect(keepLineInView, [qty]); // longer numbers can wrap the lines above
   const count = items.filter((i) => qty[itemKey(i)] > 0).length;
@@ -438,27 +442,45 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
   }
 
   return (
-    <section id={`nota-${card.id}`} ref={box} tabIndex={-1} className="nota-edge -mx-2 scroll-mt-3 bg-nota focus:outline-none sm:mx-0 md:scroll-mt-0" aria-label="Persetujuan diperlukan">
-      <div className={`grid gap-x-8 gap-y-3 px-3 pt-4 pb-3 sm:px-5 ${card.lostSales ? "xl:grid-cols-[1fr_17rem]" : ""}`}>
+    <section id={`nota-${card.id}`} ref={box} tabIndex={-1} className="nota-edge -mx-2 scroll-mt-1 bg-nota focus:outline-none sm:mx-0 md:scroll-mt-0" aria-label="Persetujuan diperlukan">
+      <div className={`grid gap-x-8 gap-y-1 px-3 pt-2 pb-1 sm:gap-y-3 sm:px-5 sm:pt-4 sm:pb-3 ${card.lostSales ? "xl:grid-cols-[1fr_17rem]" : ""}`}>
         <div>
           <h2 className="leading-tight text-accent-strong">
-            <span className="block font-display text-[min(2rem,9vw)]">{items.length ? "Nota pesanan" : (TOOL_LABEL[card.toolName] ?? card.toolName)}</span>
+            <span className="block font-display text-[min(2rem,7.8vw)]">{items.length ? "Nota pesanan" : (TOOL_LABEL[card.toolName] ?? card.toolName)}</span>
             <span className="sr-only">, </span>
             <span className="text-lg font-bold">menunggu persetujuan Anda</span>
           </h2>
-          <p className="mt-1.5 wrap-anywhere">{rp(card.reason)}</p>
-          <p className="font-semibold">Belum ada yang dikirim.{items.length > 0 && " Jumlah boleh diubah dulu."}</p>
-          {card.deferred && card.deferred.length > 0 && (
-            <a href={`#ditunda-${card.id}`} className="-my-2 inline-flex min-h-11 items-center text-accent underline underline-offset-4 hover:no-underline sm:min-h-9">
-              {card.deferred.length} barang belum kebagian budget
-            </a>
+          {/* Phones: the head stays short, so the first goods are in view together with the decision bar. */}
+          <p ref={reason} tabIndex={-1} className={`mt-1 focus:outline-none leading-snug wrap-anywhere sm:mt-1.5 sm:leading-normal ${items.length > 0 && !wholeReason ? "max-sm:line-clamp-2" : ""}`}>{rp(card.reason)}</p>
+          <p className="font-semibold max-sm:text-[15px]">
+            Belum ada yang dikirim.{items.length > 0 && <> Jumlah boleh diubah<span className="max-sm:hidden"> dulu</span>.</>}
+          </p>
+          {(leftOut > 0 || canReadMore) && (
+            <div className="relative z-1 -my-2 flex flex-wrap gap-x-5">
+              {leftOut > 0 && (
+                <a href={`#ditunda-${card.id}`} className="inline-flex min-h-11 items-center text-accent underline underline-offset-4 hover:no-underline max-sm:text-[15px] sm:min-h-9">
+                  {leftOut} barang belum kebagian budget
+                </a>
+              )}
+              {canReadMore && (
+                <button
+                  onClick={() => {
+                    setWholeReason(true);
+                    reason.current?.focus();
+                  }}
+                  className="min-h-11 text-[15px] text-accent underline underline-offset-4 sm:hidden"
+                >
+                  Baca alasan
+                </button>
+              )}
+            </div>
           )}
         </div>
         {card.lostSales && card.lostSales.without > card.lostSales.with && <LostSales without={card.lostSales.without} withNota={card.lostSales.with} edited={edited} />}
       </div>
 
       {items.length > 0 && stock && (
-        <div className="px-3 pb-2.5 sm:px-5">
+        <div className="px-3 pb-1.5 sm:px-5 sm:pb-2.5">
           <GaugeLegend />
         </div>
       )}
@@ -508,8 +530,8 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
           <div className="gap-6 sm:flex sm:items-center sm:justify-between">
             <div className="min-w-0">
               {items.length > 0 && (
-                <p className="flex flex-wrap items-baseline justify-between gap-x-4 sm:block">
-                  <Total value={total} className="text-[min(1.75rem,8vw)] leading-tight sm:block" />
+                <p className="flex flex-wrap items-baseline justify-between gap-x-2 sm:block">
+                  <Total value={total} className="text-[min(1.75rem,6.3vw)] leading-tight sm:block" />
                   {card.budget !== undefined && (
                     <span className={overBudget && !problem ? "font-bold text-danger" : "bar-info text-[15px] text-ink-muted"}>
                       {overBudget && !problem ? `Lebih ${rupiah(overBudget)} dari budget ${rupiah(card.budget)}. Boleh dilanjutkan kalau memang mau.` : <>
@@ -576,6 +598,19 @@ function useRoomForKeyboard() {
   }, []);
 }
 
+// True while a clamped paragraph hides some of its text.
+function useCutText() {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    if (!ref.current) return;
+    const watch = new ResizeObserver(([entry]) => setCut(entry.target.scrollHeight > entry.target.clientHeight + 2));
+    watch.observe(ref.current);
+    return () => watch.disconnect();
+  }, []);
+  return { ref, cut };
+}
+
 function keepLineInView() {
   const field = document.activeElement;
   if (field instanceof HTMLElement && field.dataset.typing === "qty") field.scrollIntoView({ block: document.documentElement.dataset.keyboard ? "start" : "nearest" });
@@ -613,9 +648,15 @@ function LostSales({ without, withNota, edited }: { without: number; withNota: n
   );
   return (
     <div className="self-end text-[15px]">
+      <p className="leading-snug sm:hidden">
+        Penjualan yang hilang minggu ini kira-kira <b className="whitespace-nowrap">{rupiah(without)}</b> jadi <b className="whitespace-nowrap">{rupiah(withNota)}</b>
+        {edited ? ", dihitung sebelum nota diubah." : " dengan nota."}
+      </p>
+      <div className="max-sm:hidden">
       {edited ? "Penjualan yang hilang minggu ini, dihitung sebelum nota diubah" : <>Penjualan yang hilang minggu ini, <span className="whitespace-nowrap">kira-kira</span></>}
       {bar("tidak belanja", without)}
       {bar("dengan nota ini", withNota)}
+      </div>
     </div>
   );
 }

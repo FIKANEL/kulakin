@@ -58,7 +58,7 @@ export function Stamp({ text, tone }: { text: string; tone: "ok" | "danger" }) {
   );
 }
 
-const cell = "border-l border-nota-line px-[8px] py-2 @lg:px-3";
+const cell = "border-l border-nota-line px-[6px] py-1.5 @lg:px-3 @lg:py-2";
 
 export function NotaTable({
   items,
@@ -83,16 +83,16 @@ export function NotaTable({
       <table className="w-full border-y-2 border-accent">
         <thead className="text-left text-[15px] text-accent-strong">
           <tr className="border-b-2 border-accent">
-            <th className="px-[8px] py-1.5 font-semibold @lg:px-3">
+            <th className="px-[8px] py-1 font-semibold @lg:py-1.5 @lg:px-3">
               Banyak<span className="hidden @lg:inline">nya</span>
             </th>
             {/* takes all the width the numbers leave over */}
-            <th className={`${cell} w-full py-1.5 font-semibold`}>Nama barang</th>
-            {stock && <th className={`${cell} hidden py-1.5 font-semibold @2xl:table-cell`}>
+            <th className={`${cell} w-full py-1 font-semibold @lg:py-1.5`}>Nama barang</th>
+            {stock && <th className={`${cell} hidden py-1 font-semibold @lg:py-1.5 @2xl:table-cell`}>
                 <span className="block w-38">Kira-kira cukup</span>
               </th>}
-            <th className={`${cell} hidden py-1.5 text-right font-semibold @lg:table-cell`}>Harga</th>
-            <th className={`${cell} py-1.5 text-right font-semibold`}>Jumlah</th>
+            <th className={`${cell} hidden py-1 text-right font-semibold @lg:py-1.5 @lg:table-cell`}>Harga</th>
+            <th className={`${cell} py-1 text-right font-semibold @lg:py-1.5`}>Jumlah</th>
           </tr>
         </thead>
         {groupBySupplier(items).map((g) => {
@@ -103,8 +103,12 @@ export function NotaTable({
                 <td colSpan={5} className="px-2 pt-2 pb-1 @lg:px-3">
                   <span className="text-[17px] font-bold">{g.supplierName}</span>
                   <span className="text-[15px] text-ink-muted">
-                    {" "}
-                    {rupiah(subtotal)}, minimum {rupiah(g.minOrder)}, kirim {g.leadTimeDays} hari
+                    {/* phones: one line per supplier; the bar names the minimum order when it is not reached */}
+                    <span className="hidden @lg:inline">
+                      {" "}
+                      {rupiah(subtotal)}, minimum {rupiah(g.minOrder)}
+                    </span>
+                    , kirim {g.leadTimeDays} hari
                   </span>
                 </td>
               </tr>
@@ -114,7 +118,7 @@ export function NotaTable({
                 const now = stock?.[i.productId];
                 return (
                   <tr key={key} className="appear border-t border-nota-line" style={{ animationDelay: `${Math.min(row++, 8) * 25}ms` }}>
-                    <td className="px-2 py-2 align-top @lg:px-3 @2xl:align-middle">
+                    <td className="px-[6px] py-1.5 align-top @lg:px-3 @lg:py-2 @2xl:align-middle">
                       {onChange ? (
                         <QtyInput label={`Jumlah ${i.productName}`} value={q} changed={q !== i.qty} disabled={disabled} onChange={(v) => onChange(key, v)} />
                       ) : (
@@ -122,15 +126,16 @@ export function NotaTable({
                       )}
                     </td>
                     <td className={cell}>
-                      <span className="flex items-start gap-[8px] @lg:gap-3 @2xl:items-center">
-                        <ProductArt name={i.productName} unit={i.unit} className="w-[28px] shrink-0 text-ink-faint @lg:w-9" />
+                      <span className="flex items-start gap-[6px] @lg:gap-3 @2xl:items-center">
+                        <ProductArt name={i.productName} unit={i.unit} className="w-[24px] shrink-0 text-ink-faint @lg:w-9" />
                         <span className="min-w-0">
-                          <span className="block text-[17px] leading-snug font-semibold">{i.productName}</span>
-                          <span className="block text-[15px] text-ink-muted">
+                          <span className="block text-[min(17px,4.4vw)] leading-snug font-semibold">{i.productName}</span>
+                          <span className="block text-[15px] text-ink-muted max-sm:leading-snug">
                             {/* the price is for one unit, the pack size is only how many have to be bought together */}
                             <span className="@lg:hidden">
-                              {rupiah(i.unitCost)} per {i.unit}
-                              {i.packSize > 1 && `, beli per ${i.packSize}`}
+                              {/* "@" is how shop owners write a unit price */}
+                              @ {rupiah(i.unitCost)}
+                              {i.packSize > 1 ? <>, <span className="whitespace-nowrap">beli per {i.packSize}</span></> : ` per ${i.unit}`}
                             </span>
                             <span className="hidden @lg:inline">{i.packSize > 1 ? `beli per ${i.packSize} ${i.unit}` : i.unit}</span>
                             {now && (

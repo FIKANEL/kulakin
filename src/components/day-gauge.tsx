@@ -15,7 +15,7 @@ export function DayGauge({ stock, added, leadTimeDays, className = "" }: { stock
   const from = late ? leadTimeDays : now;
   const until = from + added / daily;
   return (
-    <span className={`block text-[15px] ${className}`}>
+    <span className={`block text-[15px] max-sm:leading-snug ${className}`}>
       <span className="mb-0.5 flex gap-[3px]" aria-hidden>
         {[0, 1, 2, 3, 4, 5, 6].map((day) => (
           <span key={day} className="relative h-3 max-w-4 min-w-1.5 flex-1 overflow-hidden rounded-[2px] border border-ink-muted bg-white @2xl:h-3.5 @2xl:max-w-[18px]">
@@ -30,7 +30,9 @@ export function DayGauge({ stock, added, leadTimeDays, className = "" }: { stock
         </>
       ) : late ? (
         <>
-          {angka(now)} hari, lalu <b className="text-danger">kosong sampai barang datang</b> (kirim {leadTimeDays} hari)
+          {angka(now)} hari, lalu <b className="text-danger">
+            kosong<span className="hidden @lg:inline"> sampai barang datang</span>
+          </b><span className="hidden @lg:inline"> (kirim {leadTimeDays} hari)</span>
         </>
       ) : (
         <>
@@ -45,18 +47,22 @@ export function GaugeLegend() {
   const box = "mr-1.5 inline-block h-3 w-4 rounded-[2px] border border-ink-muted align-[-1px]";
   return (
     <p className="text-[15px] text-ink-muted">
-      <b className="font-semibold text-ink">Kira-kira cukup berapa hari.</b> Satu kotak satu hari:{" "}
-      <span className="whitespace-nowrap">
+      <b className="font-semibold text-ink">
+        Kira-kira <span className="max-sm:hidden">cukup berapa </span>hari<span className="max-sm:hidden">.</span>
+        <span className="sm:hidden">:</span>
+      </b>
+      <span className="max-sm:hidden"> Satu kotak satu hari:</span>{" "}
+      <span className="whitespace-nowrap max-sm:mr-1.5">
         <span className={`${box} bg-wall`} />
-        stok sekarang,
+        stok<span className="max-sm:hidden"> sekarang,</span>
       </span>{" "}
-      <span className="whitespace-nowrap">
+      <span className="whitespace-nowrap max-sm:mr-1.5">
         <span className={`${box} nota-stripes`} />
-        tambahan dari nota ini,
+        <span className="max-sm:hidden">tambahan dari </span>nota ini<span className="max-sm:hidden">,</span>
       </span>{" "}
       <span className="whitespace-nowrap">
         <span className={`${box} bg-white`} />
-        masih kosong.
+        <span className="max-sm:hidden">masih </span>kosong<span className="max-sm:hidden">.</span>
       </span>
     </p>
   );
