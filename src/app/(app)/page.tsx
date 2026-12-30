@@ -40,7 +40,7 @@ export default async function SummaryPage() {
         <div className="awning" aria-hidden />
         <div className="mx-auto grid max-w-7xl gap-x-14 gap-y-8 px-4 pt-5 pb-8 md:px-8 md:pt-7 md:pb-10 lg:grid-cols-[24rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
           <div>
-            <h1 className="text-lg leading-snug font-medium">{inventory.some((r) => r.incomingQty > 0) ? "Sesudah pesanan yang sudah dikirim, penjualan" : "Kalau minggu ini tidak kulakan, penjualan"} yang hilang karena stok kosong kira-kira</h1>
+            <h1 className="text-lg leading-snug font-medium">{inventory.some((r) => r.incomingQty > 0) ? "Sesudah pesanan yang sudah dikirim, penjualan" : "Kalau minggu ini tidak kulakan, penjualan"} yang hilang karena stok kosong <span className="whitespace-nowrap">kira-kira</span></h1>
             <p className="mt-2 font-display text-[clamp(2.6rem,13.8vw,3.75rem)] leading-none whitespace-nowrap text-tag">{rupiah(lost)}</p>
             <p className="mt-3 text-wall-text">
               Nilai omzet, belum dikurangi modal. Dihitung dari rata-rata penjualan 4 minggu dikurangi stok dan pesanan yang sedang dikirim. {critical.length} barang habis dalam 3 hari

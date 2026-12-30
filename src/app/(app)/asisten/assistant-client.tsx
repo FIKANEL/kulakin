@@ -24,6 +24,9 @@ const EXAMPLES = [
 type RecentRun = { id: number; goal: string; status: string; createdAt: string; failedOrders: boolean };
 type UrgentItem = { id: number; name: string; qty: number; unit: string; days: number };
 
+// "Rp" stays on the same line as its number (display only).
+const rp = (text: string) => text.replace(/Rp (?=\d)/g, "Rp\u00a0");
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 class Offline extends Error {}
@@ -152,7 +155,7 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
         {EXAMPLES.map((ex) => (
           <li key={ex}>
             <button onClick={() => setGoal(ex)} className="min-h-12 w-full py-2 text-left font-medium text-accent hover:underline">
-              {ex}
+              {rp(ex)}
             </button>
           </li>
         ))}
@@ -205,7 +208,7 @@ export function AssistantClient({ initial, initialGoal, urgent, recentRuns }: { 
           <p className="text-[15px] text-wall-text">Permintaan Anda</p>
           <RunStatusBadge status={status === "awaiting_approval" && !pendingId ? "sending" : state.run.status} failedOrders={state.orders.some((o) => o.status !== "sent")} />
         </div>
-        <p className="mt-1 text-xl leading-snug font-bold wrap-anywhere">{state.run.goal}</p>
+        <p className="mt-1 text-xl leading-snug font-bold wrap-anywhere">{rp(state.run.goal)}</p>
         <Plan plan={state.run.plan} running={status === "running"} failed={status === "failed"} />
       </section>
 
@@ -360,7 +363,7 @@ function Plan({ plan, running, failed }: { plan: RunState["run"]["plan"]; runnin
             {st.status === "done" && <Check size={14} strokeWidth={4} aria-hidden />}
             {st.status === "skipped" && <Minus size={14} aria-hidden />}
           </span>
-          <span className={st.status === "in_progress" ? "font-bold" : st.status === "skipped" ? "text-wall-text line-through" : ""}>{st.title}</span>
+          <span className={st.status === "in_progress" ? "font-bold" : st.status === "skipped" ? "text-wall-text line-through" : ""}>{rp(st.title)}</span>
         </li>
       ))}
     </ol>
@@ -434,7 +437,7 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
             <span className="sr-only">, </span>
             <span className="text-lg font-bold">menunggu persetujuan Anda</span>
           </h2>
-          <p className="mt-1.5 wrap-anywhere">{card.reason}</p>
+          <p className="mt-1.5 wrap-anywhere">{rp(card.reason)}</p>
           <p className="font-semibold">Belum ada yang dikirim.{items.length > 0 && " Jumlah boleh diubah dulu."}</p>
         </div>
         {card.lostSales && card.lostSales.without > card.lostSales.with && <LostSales without={card.lostSales.without} withNota={card.lostSales.with} edited={edited} />}
@@ -617,7 +620,7 @@ function RecentRuns({ runs }: { runs: RecentRun[] }) {
           <li key={r.id}>
             <Link href={`/asisten?run=${r.id}`} className="flex min-h-12 items-start justify-between gap-3 px-4 py-2.5 hover:bg-sunken">
               <span className="min-w-0">
-                <span className="block truncate">{r.goal}</span>
+                <span className="block truncate">{rp(r.goal)}</span>
                 <span className="text-[15px] text-ink-muted">{formatWib(r.createdAt)}</span>
               </span>
               <RunStatusBadge status={r.status} failedOrders={r.failedOrders} />
