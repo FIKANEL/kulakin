@@ -5,7 +5,7 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { rupiah, formatWib } from "@/lib/format";
-import { Badge, Card, CardHeader, EmptyState, PageHeader, Table, th, td, tdNum, type Tone } from "@/components/ui";
+import { Badge, Card, CardHeader, EmptyState, Page, PageHeader, Table, th, td, tdNum, type Tone } from "@/components/ui";
 
 export const metadata = { title: "Riwayat" };
 
@@ -63,7 +63,7 @@ export default async function HistoryPage() {
   ]);
 
   return (
-    <>
+    <Page>
       <PageHeader title="Riwayat" description="Semua yang diajukan agen, keputusan Anda, dan hasilnya. Terhapus hanya kalau data demo direset." />
 
       <Card>
@@ -78,7 +78,7 @@ export default async function HistoryPage() {
                 <th className={`${th} hidden xl:table-cell`}>Aksi</th>
                 <th className={th}>Tugas</th>
                 <th className={`${th} text-right`}>Nilai</th>
-                <th className={th}>Status</th>
+                <th className={`${th} hidden sm:table-cell`}>Status</th>
               </tr>
             }
           >
@@ -89,17 +89,20 @@ export default async function HistoryPage() {
                   <td className={`${td} hidden whitespace-nowrap text-ink-muted lg:table-cell`}>{formatWib(r.createdAt)}</td>
                   <td className={`${td} hidden xl:table-cell`}>{r.toolName === "submit_purchase_order" ? "Kirim pesanan ke supplier" : "Kirim pesan WhatsApp (simulasi)"}</td>
                   <td className={`${td} wrap-anywhere`}>
-                    <Link href={`/asisten?run=${r.runId}`} className="text-accent underline underline-offset-2 hover:no-underline">
+                    <Link href={`/asisten?run=${r.runId}`} className="font-semibold text-accent underline underline-offset-4 hover:no-underline">
                       {goal.length > 60 ? goal.slice(0, 60) + "..." : goal}
                     </Link>
-                    <p className="text-sm text-ink-muted lg:hidden">{formatWib(r.createdAt)}</p>
-                    {r.decisionNote && <p className="text-sm text-ink-faint">Catatan: {r.decisionNote}</p>}
+                    <p className="text-[15px] text-ink-muted lg:hidden">{formatWib(r.createdAt)}</p>
+                    {r.decisionNote && <p className="mt-1 w-fit rounded bg-nota px-2 py-0.5 text-[15px]">Catatan Anda: {r.decisionNote}</p>}
                   </td>
                   <td className={tdNum}>
-                    {r.impactRupiah ? rupiah(r.impactRupiah) : "-"}
-                    {r.status === "partial" && <span className="block text-sm text-ink-muted">terkirim {rupiah((r.result as { totalSent: number }).totalSent)}</span>}
+                    {r.impactRupiah ? rupiah(r.impactRupiah) : <span className="hidden sm:inline">-</span>}
+                    <span className="mt-0.5 block sm:hidden">
+                      <Badge tone={tone}>{label}</Badge>
+                    </span>
+                    {r.status === "partial" && <span className="block text-[15px] text-ink-muted">terkirim {rupiah((r.result as { totalSent: number }).totalSent)}</span>}
                   </td>
-                  <td className={td}>
+                  <td className={`${td} hidden sm:table-cell`}>
                     <Badge tone={tone}>{label}</Badge>
                   </td>
                 </tr>
@@ -114,12 +117,12 @@ export default async function HistoryPage() {
           <CardHeader title="Catatan kejadian" hint="Siapa melakukan apa, terbaru di atas." />
           <ul className="divide-y divide-line">
             {audit.map((a) => (
-              <li key={a.id} className="px-4 py-2.5 text-[15px]">
+              <li key={a.id} className="px-4 py-2.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <span className="font-medium">{actionLabel(a.action, a.detail)}</span>
-                  <span className="text-sm text-ink-faint">{formatWib(a.createdAt)}</span>
+                  <span className="font-semibold">{actionLabel(a.action, a.detail)}</span>
+                  <span className="text-[15px] text-ink-muted">{formatWib(a.createdAt)}</span>
                 </div>
-                <p className="text-sm text-ink-muted wrap-anywhere">{describe(a.actor, a.detail)}</p>
+                <p className="text-[15px] text-ink-muted wrap-anywhere">{describe(a.actor, a.detail)}</p>
               </li>
             ))}
           </ul>
@@ -131,8 +134,8 @@ export default async function HistoryPage() {
           ) : (
             <ul className="divide-y divide-line">
               {notes.map((n) => (
-                <li key={n.id} className="px-4 py-2.5 text-sm">
-                  <p className="text-sm text-ink-faint">
+                <li key={n.id} className="px-4 py-2.5">
+                  <p className="text-[15px] text-ink-muted">
                     ke {n.recipient}, {formatWib(n.createdAt)}
                   </p>
                   <p className="mt-1 whitespace-pre-line">{n.message}</p>
@@ -142,6 +145,6 @@ export default async function HistoryPage() {
           )}
         </Card>
       </div>
-    </>
+    </Page>
   );
 }
