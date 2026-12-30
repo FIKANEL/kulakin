@@ -25,7 +25,7 @@ type RecentRun = { id: number; goal: string; status: string; createdAt: string; 
 type UrgentItem = { id: number; name: string; qty: number; unit: string; days: number };
 
 // "Rp" stays on the same line as its number (display only).
-const rp = (text: string) => text.replace(/Rp (?=\d)/g, "Rp\u00a0");
+const rp = (text: string) => text.replace(/(Rp\.?) (?=\d)/g, "$1\u00a0");
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -590,7 +590,9 @@ function useBarHeight() {
     const root = document.documentElement;
     const watch = new ResizeObserver(([entry]) => {
       root.style.setProperty("--bar", `${Math.ceil(entry.borderBoxSize[0].blockSize)}px`);
-      keepLineInView();
+      // Only a line the owner can still see is kept clear of the bar; after scrolling away the page stays where it is.
+      const line = document.activeElement?.getBoundingClientRect();
+      if (line && line.bottom > 0 && line.top < window.innerHeight) keepLineInView();
     });
     watch.observe(bar.current);
     return () => {

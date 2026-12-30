@@ -67,6 +67,19 @@
   display: none;
 }
 
+/* Phones: a very large default text size grows up to about 135%, held sideways up to 18px. Beyond that the columns of
+   the nota no longer fit next to each other. Never below 16px, so browser zoom still enlarges the page. */
+@media (width < 48rem) {
+  html {
+    font-size: min(100%, max(16px, 5.6vw));
+  }
+}
+@media (height < 500px) and (orientation: landscape) {
+  html {
+    font-size: min(100%, 18px);
+  }
+}
+
 /* Whatever gets the focus stops short of the sticky menu above and the menu or decision bar below. */
 html {
   scroll-padding-block: 0.75rem calc(var(--tabbar) + 1rem);

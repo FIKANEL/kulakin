@@ -87,7 +87,7 @@ function Row({ entry, turn }: { entry: TraceEntry; turn: number }) {
     const verb = entry.decision === "reject" ? "menolak" : entry.edited ? "mengubah jumlah, lalu menyetujui" : "menyetujui";
     return (
       <Node icon={entry.decision === "reject" ? <X size={18} strokeWidth={3} aria-hidden /> : <PenLine size={16} aria-hidden />} tone="owner" title={<span className="text-accent-strong">Pemilik {verb}</span>}>
-        {entry.note && <p className="mt-1 w-fit rounded bg-nota px-2 py-0.5 wrap-anywhere">{entry.note}</p>}
+        {entry.note && <p className="mt-1 w-fit rounded bg-nota px-2 py-0.5 wrap-anywhere">{entry.note.replace(/(Rp\.?) (?=\d)/g, "$1\u00a0")}</p>}
       </Node>
     );
   }

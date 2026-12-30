@@ -37,6 +37,9 @@ function actionLabel(action: string, detail: unknown) {
   return ACTION_LABEL[action] ?? action;
 }
 
+// "Rp" stays on the same line as its number (display only).
+const rp = (text: string) => text.replace(/(Rp\.?) (?=\d)/g, "$1\u00a0");
+
 // One readable line per audit entry: who did it, and the number that matters.
 function describe(actor: string, detail: unknown): string {
   const d = detail as { goal?: string; summary?: string; note?: string | null; total?: number; results?: { status: string }[]; simulateFailure?: boolean; supplier?: string };
@@ -44,7 +47,7 @@ function describe(actor: string, detail: unknown): string {
   const who = actor.startsWith("user:") ? "Pemilik" : actor.startsWith("agent:") ? `Agen, tugas ${actor.split(":")[2]}` : "Sistem";
   const failed = d.results?.filter((r) => r.status === "failed").length ?? 0;
   const what = d.goal ?? d.summary ?? d.note ?? (d.results ? `${d.results.length} pesanan, ${rupiah(d.total ?? 0)}${failed ? `, ${failed} gagal` : ""}` : null);
-  return what ? `${who}: ${what}` : who;
+  return rp(what ? `${who}: ${what}` : who);
 }
 
 export default async function HistoryPage() {
@@ -91,11 +94,11 @@ export default async function HistoryPage() {
                   <td className={`${td} hidden xl:table-cell`}>{r.toolName === "submit_purchase_order" ? "Kirim pesanan ke supplier" : "Kirim pesan WhatsApp (simulasi)"}</td>
                   <td className={`${td} wrap-anywhere`}>
                     <Link href={`/asisten?run=${r.runId}`} className="inline-flex min-h-11 items-center py-1 font-semibold sm:min-h-0 text-accent underline underline-offset-4 hover:no-underline">
-                      {(goal.length > 60 ? goal.slice(0, 60) + "..." : goal).replace(/Rp (?=\d)/g, "Rp\u00a0")}
+                      {rp(goal.length > 60 ? goal.slice(0, 60) + "..." : goal)}
                     </Link>
                     <p className="text-[15px] text-ink-muted lg:hidden">{formatWib(r.createdAt)}</p>
                     {r.toolName !== "submit_purchase_order" && <p className="text-[15px] text-ink-muted xl:hidden">Kirim pesan WhatsApp (simulasi)</p>}
-                    {r.decisionNote && <p className="mt-1 w-fit rounded bg-nota px-2 py-0.5 text-[15px]">Catatan Anda: {r.decisionNote}</p>}
+                    {r.decisionNote && <p className="mt-1 w-fit rounded bg-nota px-2 py-0.5 text-[15px]">Catatan Anda: {rp(r.decisionNote)}</p>}
                   </td>
                   <td className={tdNum}>
                     {r.impactRupiah ? rupiah(r.impactRupiah) : <span className="hidden sm:inline">-</span>}
