@@ -10,7 +10,7 @@ export function DayGauge({ stock, added, leadTimeDays, className = "" }: { stock
   const daily = stock.weekly / 7;
   if (daily <= 0) return <span className={`text-[15px] text-ink-muted ${className}`}>Belum laku 4 minggu ini</span>;
   const now = (stock.qty + stock.incoming) / daily;
-  // The goods arrive after the shelf is already empty: the boxes in between stay empty, and the text says so.
+  // The goods arrive after the shelf is already empty: the boxes in between stay empty, and the text says when it fills again.
   const late = added > 0 && leadTimeDays > now;
   const from = late ? leadTimeDays : now;
   const until = from + added / daily;
@@ -30,9 +30,17 @@ export function DayGauge({ stock, added, leadTimeDays, className = "" }: { stock
         </>
       ) : late ? (
         <>
-          {angka(now)} hari, lalu <b className="text-danger">
-            kosong<span className="hidden @lg:inline"> sampai barang datang</span>
-          </b><span className="hidden @lg:inline"> (kirim {leadTimeDays} hari)</span>
+          {/* Empty first, then filled again: one line on phones, the days in full where there is room. */}
+          <b className="text-danger">
+            {now > 0 ? (
+              <>
+                Habis<span className="@lg:hidden"> dulu</span><span className="hidden @lg:inline"> dalam {angka(now)} hari</span>
+              </>
+            ) : (
+              "Kosong"
+            )}
+          </b>
+          , terisi<span className="hidden @lg:inline"> lagi</span> hari ke-{leadTimeDays}<span className="hidden @lg:inline"> saat barang datang</span>
         </>
       ) : (
         <>
