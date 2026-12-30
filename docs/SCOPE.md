@@ -35,8 +35,8 @@ Data pendukung: lihat `docs/RESEARCH.md`.
 | Nama produk | Kulakin (bukan "WarungPintar" — sudah dipakai startup lain) |
 | Framework | Next.js 16 (App Router) + TypeScript |
 | LLM | Google Gemini via `@google/genai`, dibungkus di `src/lib/llm/` |
-| DB | PostgreSQL (Neon) + Drizzle ORM |
-| Deploy | Vercel |
+| DB | PostgreSQL + Drizzle ORM |
+| Deploy | VPS Ubuntu, Caddy, PM2 |
 | Eksekusi agen | Per langkah, state di DB, bisa di-resume (aman dari batas durasi function & dipakai juga untuk approval gate) |
 | Kuota LLM | Dev pakai free tier; billing diaktifkan sebelum final + fallback provider via env var |
 

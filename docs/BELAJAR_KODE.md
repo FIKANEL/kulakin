@@ -12,7 +12,7 @@ Perkiraan waktu: 3–4 sesi @ 1,5 jam.
 |---|---|---|
 | Fokus | Backend, agen AI, infrastruktur | Frontend, UX, algoritma draft, produk |
 | Pemilik kode | `src/lib/agent/*` (runner, approvals, tools, prompt), `src/lib/llm/*`, `src/db/*`, `src/app/api/*`, CI dan test integrasi | `src/app/(app)/*` (semua halaman), `src/app/(app)/asisten/assistant-client.tsx`, `src/components/*`, `src/lib/purchase-planner.ts` + test-nya, `src/db/seed-data.ts` |
-| Deploy & operasional | Neon, Vercel, env var, reset demo, isi ulang kuota | Smoke test dari HP dan incognito sebelum submit |
+| Deploy & operasional | VPS, Caddy, PM2, env var, reset demo, isi ulang kuota | Smoke test dari HP dan incognito sebelum submit |
 | Dokumen | Proposal bagian D, E, G, I; README; `docs/ARCHITECTURE.md` | Proposal bagian B, C, F, H; poster; naskah video; riset/wawancara pemilik warung |
 | Final (17 Jan) | Live demo (yang mengetik dan klik), menjawab pertanyaan arsitektur, agen, dan keamanan | Membuka presentasi (masalah, pengguna, solusi), menjawab pertanyaan UI, algoritma draft, dan dampak |
 | Wajib dikuasai berdua | Approval gate (bagian 6), alasan ganti ke Gemini Flash-Lite, alur restock dari klik sampai PO terkirim | |
@@ -138,7 +138,7 @@ Hal penting:
 Fungsi utamanya `advanceRun(runId)`. **Satu panggilan = satu giliran Gemini.** Browser memanggilnya berulang-ulang lewat `POST /api/agent/runs/:id/advance` selama status masih `running`.
 
 Kenapa tidak sekali jalan sampai selesai? Ada tiga alasan:
-1. Vercel membatasi durasi satu request.
+1. Request yang panjang mudah putus di jaringan HP, dan banyak hosting membatasi durasinya.
 2. UI bisa menampilkan setiap langkah begitu terjadi (terlihat "hidup").
 3. Untuk berhenti di approval cukup mengganti status di database. Tidak ada proses yang harus menunggu.
 

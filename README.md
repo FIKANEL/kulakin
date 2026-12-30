@@ -8,7 +8,7 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 >
 > **Tim Duo Trio:** M. Fikkan El Haq (ketua) dan Muhammad Rifat Fawaz, D4 Manajemen Informatika, Universitas Negeri Surabaya
 >
-> Demo: `https://<isi-url-vercel>` · Video: `<isi-link>`
+> Demo: https://kulakin.my.id · Video: `<isi-link>`
 
 ![Halaman Asisten](docs/screenshots/asisten-approval.png)
 
@@ -41,14 +41,14 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 | Validasi | zod | 4.6.7 | MIT |
 | Test | vitest | 5.1.2 | MIT |
 | Database | PostgreSQL | 17 | PostgreSQL License |
-| Hosting | Vercel (app), Neon (database) | - | layanan |
+| Hosting | VPS Ubuntu, Caddy (HTTPS), PM2 | 24.04, 2.6, 7.1 | Apache-2.0 (Caddy), AGPL-3.0 (PM2) |
 
 Model default: `gemini-3.5-flash-lite` (bisa diganti lewat `GEMINI_MODEL`). Arsitektur lengkap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Alur agen: [docs/AGENT_FLOW.md](docs/AGENT_FLOW.md).
 
 ## System Prerequisites
 
 - Node.js **24** atau lebih baru, npm 11+
-- PostgreSQL **15+** (lokal, Docker, atau Neon)
+- PostgreSQL **15+** (lokal atau Docker)
 - API key Google Gemini ([Google AI Studio](https://aistudio.google.com/apikey))
 - Git
 
@@ -95,7 +95,7 @@ npm run typecheck
 npm run build
 ```
 
-Deploy ke Vercel + Neon: lihat [docs/DEPLOY.md](docs/DEPLOY.md).
+Cara deploy ke VPS: lihat [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Usage Example
 

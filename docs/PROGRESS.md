@@ -12,13 +12,14 @@ Tiga ronde pemeriksaan oleh agen Claude terpisah yang tidak ikut menulis kode da
 - Jumlah produk per supplier selalu 1, barang lambat selalu terjual 0, desimal memakai titik.
 - Tiga percobaan LLM bisa melewati batas 60 detik Vercel (timeout 45 → 17 detik).
 - Laporan akhir bisa menulis "menunggu persetujuan" setelah pesanan terkirim, dan langkah rencana bisa tertinggal belum tercentang.
+- 30 Des: online di https://kulakin.my.id (VPS, bukan Vercel + Neon seperti rencana awal). Alur tolak, revisi, setujui diuji di versi online dengan Gemini asli.
 - 30 Des: UI didesain ulang lagi dengan konsep rak warung, dan alur penuh diuji lagi dengan Gemini asli.
 - UI didesain ulang dengan konsep nota kontan. Ikon dan gambar bawaan template Next.js dihapus.
 - Poster, proposal, dan surat orisinalitas dibuat ulang. Tanggal mulai dikoreksi ke 17 Des, dan angka tanpa sumber dihapus.
 
 **Terverifikasi:** typecheck, lint, 24 test, production build, alur penuh di browser dengan Gemini (desktop dan 390 px).
 
-**Masih menunggu pemilik:** deploy Neon + Vercel, daftar sebelum 4 Jan, wawancara pemilik warung, video.
+**Masih menunggu pemilik:** daftar sebelum 4 Jan, wawancara pemilik warung, video.
 
 ## 2026-12-17: Tahap 0 s.d. 4 (sebagian besar)
 **Selesai**

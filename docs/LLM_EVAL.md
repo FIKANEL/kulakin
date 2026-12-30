@@ -41,6 +41,8 @@ Commit `e65d0f8`, lewat browser di ukuran HP 390 x 844, build produksi di laptop
 
 **Waktu:** nota siap dalam 5,8 sampai 27,9 detik (5 kali), lebih lambat dari 28 Des. Kuota gratis Gemini sempat menolak satu permintaan (kode 429) karena tujuh tugas dijalankan beruntun, lalu agen mencoba lagi dan berhasil. Untuk demo di depan juri, kuota gratis berisiko.
 
+**Versi online (https://kulakin.my.id, commit `48a21f7`), 1 tugas:** budget Rp 1.500.000, tolak dengan "minyak goreng cukup 6", lalu setujui. Nota pertama 8,3 detik, nota perbaikan 3,3 detik, 2 PO terkirim Rp 1.299.050. Tidak ada error di konsol browser.
+
 ## Uji 28 Des
 
 Lewat browser, build produksi di laptop, database PostgreSQL lokal, 10 tugas. Nota muncul dalam 3,9 sampai 8,2 detik (6 kali). Pemakaian tercatat 46 ribu token untuk satu tugas belanja, dan 78 ribu kalau ada nota perbaikan. Tiap skenario dijalankan 1 atau 2 kali, jadi ini bukan statistik.

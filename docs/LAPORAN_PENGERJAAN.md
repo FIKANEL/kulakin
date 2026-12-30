@@ -17,7 +17,7 @@ Kulakin adalah aplikasi web dengan agen AI yang menyusun belanja stok (kulakan) 
 | Test otomatis | 121 lulus |
 | Skenario uji wajib 1–9 | Semua lulus otomatis; 7 dan 8 juga diuji manual dengan Gemini |
 | Waktu dari tujuan sampai nota siap | Umumnya 8–10 detik (5 kali uji, sekali di atas 15 detik) |
-| Deploy production | Belum (butuh akun Neon + Vercel) |
+| Deploy production | Selesai 30 Des: https://kulakin.my.id |
 
 ## 2. Pembagian peran
 
@@ -44,13 +44,13 @@ Detail per file dan persiapan final ada di `docs/BELAJAR_KODE.md` bagian 0.
 | Keputusan | Alasan |
 |---|---|
 | Loop agen ditulis sendiri, bukan pakai framework | Bisa dijelaskan baris per baris saat tanya jawab. Approval gate disimpan di DB sendiri |
-| Agen dijalankan satu giliran per request | Aman dari batas durasi Vercel, UI bisa menampilkan setiap langkah, dan berhenti di approval cukup lewat status DB |
+| Agen dijalankan satu giliran per request | Tidak ada request panjang yang bisa putus di tengah, UI bisa menampilkan setiap langkah, dan berhenti di approval cukup lewat status DB |
 | Angka uang dihitung algoritma deterministik, bukan oleh LLM | Hasil pasti dan bisa dites. Harga selalu dihitung ulang dari DB |
 | Model Gemini Flash-Lite (bukan Flash) | Hasil ukur di free tier: Flash 26–53 dtk per giliran, Flash-Lite 1,4–2,6 dtk |
 | Penghitung mencoba semua kombinasi supplier | Supplier termurah per barang menghasilkan pesanan di bawah minimum order |
 | Satu toko demo per pengunjung | Dengan satu toko bersama, satu juri bisa mengunci atau mereset data juri lain |
 | Tampilan rak warung dan nota kontan | Bentuk yang sudah dikenal pemilik warung, sekaligus membedakan dari dasbor pada umumnya |
-| DB dev di homelab, production di Neon | Dev cepat dan gratis. Production butuh ketersediaan tinggi sampai 19 Jan |
+| DB dev di homelab, production di VPS sewaan | Homelab bergantung pada listrik dan internet rumah. Production harus hidup sampai 19 Jan |
 
 ## 5. Hasil uji
 
@@ -83,7 +83,7 @@ Detail per file dan persiapan final ada di `docs/BELAJAR_KODE.md` bagian 0.
 
 | Tanggal | Pekerjaan | PIC |
 |---|---|---|
-| 28–29 Des | Deploy Neon + Vercel, smoke test incognito + HP | Fikkan |
+| 30 Des | Deploy ke VPS selesai. Sisanya: coba dari HP asli | Fikkan |
 | 28 Des – 2 Jan | Wawancara pemilik warung, isi angka observasi di proposal | Rifat |
 | 28 Des – 3 Jan | Belajar kode pakai `docs/BELAJAR_KODE.md` + simulasi tanya jawab | Berdua |
 | Sebelum 4 Jan | **Daftar lomba** (Rp 79.000) | Fikkan |

@@ -1,38 +1,53 @@
-# Deploy ke Vercel + Neon
+# Deploy ke VPS
 
-Langkah yang butuh login akun (Neon, Vercel) harus dilakukan pemilik akun.
+Production: **https://kulakin.my.id**. VPS Ubuntu 24.04 (2 vCPU, 2 GB RAM). Satu mesin menjalankan aplikasi dan database.
 
-## 1. Database Neon
-1. Buat project di https://neon.tech, region terdekat (Singapore).
-2. Salin **pooled connection string**, contoh `postgres://...-pooler.../neondb?sslmode=require`.
-3. Dari laptop, jalankan migrasi ke Neon **tanpa** menyimpan URL di file:
-   ```powershell
-   $env:DATABASE_URL="<connection string Neon>"; npx drizzle-kit migrate; Remove-Item Env:DATABASE_URL
-   ```
+| Bagian | Letak |
+|---|---|
+| HTTPS dan domain | Caddy, `/etc/caddy/Caddyfile`. Sertifikat diperpanjang otomatis |
+| Aplikasi | PM2 milik user `kulakin`, `127.0.0.1:3000`, kode di `/opt/kulakin/current` |
+| Database | PostgreSQL 16, hanya bisa diakses dari dalam server |
+| Rahasia | `/etc/kulakin/env`, tidak pernah masuk git |
+| Keamanan | Port terbuka hanya SSH, 80, 443. SSH hanya dengan key |
 
-   Seed tidak perlu. Tombol masuk membuat toko demo untuk setiap pengunjung. **Jangan** jalankan `npm run db:seed` ke production: perintah itu mengosongkan semua tabel dulu.
+## Server baru
 
-## 2. Vercel
-1. https://vercel.com → Add New Project → import `FIKANEL/kulakin`.
-2. Environment Variables (Production):
-   - `DATABASE_URL` = connection string Neon
-   - `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`
-   - `AUTH_SECRET` = string acak baru minimal 16 karakter (jangan sama dengan lokal)
-   - opsional: `DEMO_LOGINS_PER_HOUR`, `AGENT_RUNS_PER_HOUR`, `AGENT_RUNS_PER_HOUR_TOTAL`, `GEMINI_FALLBACK_MODEL`, `GEMINI_FALLBACK_API_KEY`
-3. Deploy. Buka URL, lalu klik **Masuk ke toko demo**.
-4. **Settings → Functions → Function Regions: pilih Singapore (`sin1`)**, simpan, lalu Redeploy. Bawaannya Washington, jauh dari database, sehingga setiap halaman lambat.
-5. Kuota gratis Gemini bisa menolak kalau beberapa orang mencoba bersamaan (kode 429, tercatat di `LLM_EVAL.md`). Sebelum penjurian, aktifkan billing di Google AI Studio, atau isi `GEMINI_FALLBACK_API_KEY` dengan key dari project lain.
+1. Arahkan DNS tipe A (`@` dan `www`) ke IP server.
+2. Jalankan `scripts/vps/setup.sh` lalu `scripts/vps/web.sh` sebagai root. Pastikan SSH key sudah terpasang, karena `web.sh` mematikan login pakai password.
+3. Tambahkan `GEMINI_API_KEY` ke `/etc/kulakin/env`.
 
-## 3. Cek sebelum submit (dari browser incognito, seperti juri)
-- [ ] Masuk ke toko demo berhasil, juga dari dua perangkat sekaligus
-- [ ] Alur restock sampai nota menunggu persetujuan muncul
-- [ ] Setujui, lalu PO terkirim dan muncul di Ringkasan + Riwayat
-- [ ] Reset data demo berhasil
-- [ ] Header `x-real-ip` diisi Vercel, jadi batas per jaringan berlaku. Uji **dari jaringan lain, misalnya data seluler**: masuk lebih dari 20 kali dalam sejam harus ditolak. Jangan dari jaringan yang dipakai demo, karena jaringan itu ikut terkunci satu jam
-- [ ] Dibuka dari HP lewat QR poster
+## Memasang versi baru
+
+Dari laptop:
+
+```bash
+git archive --format=tar.gz -o kulakin.tgz <commit>
+scp kulakin.tgz scripts/vps/deploy.sh root@kulakin.my.id:/tmp/
+ssh root@kulakin.my.id "bash /tmp/deploy.sh <commit>"
+```
+
+Migrasi database ikut dijalankan. **Jangan** jalankan `npm run db:seed` di production: perintah itu mengosongkan semua tabel. Tombol masuk sudah membuat toko demo untuk setiap pengunjung.
+
+Mengubah isi `/etc/kulakin/env`: sesudahnya jalankan `sudo -iu kulakin pm2 restart kulakin`.
+
+## Kalau bermasalah
+
+- Aplikasi: `sudo -iu kulakin pm2 logs kulakin`
+- HTTPS: `journalctl -u caddy -n 50`
+- Kembali ke versi lama: arahkan `/opt/kulakin/current` ke folder commit sebelumnya, lalu restart PM2.
+
+## Cek
+
+- [x] Masuk, minta belanja, tolak, nota perbaikan, setujui, pesanan terkirim (30 Des, Gemini asli)
+- [x] Header `x-real-ip` diisi Caddy dan tidak bisa dipalsukan pengunjung, jadi batas per jaringan berlaku (30 Des)
+- [x] Hidup lagi sendiri sesudah server di-restart (30 Des)
+- [ ] Dibuka dari HP asli lewat QR poster
+- [ ] Reset data demo di versi online
+
+Kuota gratis Gemini bisa menolak kalau beberapa orang mencoba bersamaan (kode 429, lihat `LLM_EVAL.md`). Sebelum penjurian, aktifkan billing di Google AI Studio, atau isi `GEMINI_FALLBACK_API_KEY` dengan key dari project lain.
 
 ## Setelah code freeze (6 Jan 2027) yang BOLEH
-- Restart / redeploy commit yang sama (`v1.0-submission`)
-- Isi ulang kuota / ganti `GEMINI_API_KEY` di env Vercel
+- Restart / pasang ulang commit yang sama (`v1.0-submission`)
+- Isi ulang kuota / ganti `GEMINI_API_KEY`
 - Reset data demo
-- Sebelum final 17 Jan: naikkan `DEMO_LOGINS_PER_HOUR` dan `AGENT_RUNS_PER_HOUR` (misalnya 150), karena semua orang di Wi-Fi lokasi terlihat sebagai satu alamat. Lalu redeploy commit yang sama
+- Sebelum final 17 Jan: naikkan `DEMO_LOGINS_PER_HOUR` dan `AGENT_RUNS_PER_HOUR` (misalnya 150) di `/etc/kulakin/env`, karena semua orang di Wi-Fi lokasi terlihat sebagai satu alamat. Lalu restart

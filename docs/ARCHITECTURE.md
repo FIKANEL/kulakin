@@ -9,7 +9,7 @@ Satu repo, satu aplikasi Next.js, satu database. Frontend dan backend ada di apl
 ```mermaid
 flowchart LR
   U[Pemilik toko<br/>browser / HP] -->|HTTPS| N[Next.js App<br/>halaman + API route]
-  N -->|SQL| DB[(PostgreSQL<br/>Neon / homelab)]
+  N -->|SQL| DB[(PostgreSQL<br/>VPS / homelab)]
   N -->|function calling| G[Google Gemini API]
   N -->|webhook HTTP + HMAC| MS[Mock Supplier API<br/>/api/mock-supplier]
   MS --> DB
@@ -17,7 +17,7 @@ flowchart LR
 
 | Lapisan | Teknologi | Kenapa |
 |---|---|---|
-| UI | Next.js App Router, React, Tailwind CSS, Lucide | Satu framework untuk UI + API, mudah deploy ke Vercel |
+| UI | Next.js App Router, React, Tailwind CSS, Lucide | Satu framework untuk UI + API, jadi cukup satu proses di server |
 | API | Route handler Next.js (`src/app/api/**`) | Tidak perlu server terpisah |
 | Agen | Loop buatan sendiri (`src/lib/agent/`) | Bisa dijelaskan baris per baris, approval gate dikontrol penuh di DB |
 | LLM | Gemini via `@google/genai` (`src/lib/llm/`) | Function calling native; dibungkus agar provider bisa diganti |
@@ -84,7 +84,7 @@ Catatan desain:
 
 ## 4. Kenapa agen dijalankan per langkah
 
-Vercel membatasi durasi satu request. Satu tugas agen bisa memanggil model 5–8 kali. Jadi browser memanggil `POST /api/agent/runs/:id/advance` berulang kali, dan setiap panggilan hanya menjalankan **satu giliran model** beserta tool-nya. Keuntungannya:
+Request yang panjang mudah putus di jaringan HP, dan banyak hosting membatasi durasinya. Satu tugas agen bisa memanggil model 5–8 kali. Jadi browser memanggil `POST /api/agent/runs/:id/advance` berulang kali, dan setiap panggilan hanya menjalankan **satu giliran model** beserta tool-nya. Keuntungannya:
 1. Tidak ada request yang panjang.
 2. UI bisa menampilkan setiap langkah begitu terjadi.
 3. Berhenti di approval gate cukup dengan status `awaiting_approval`, tanpa proses yang menunggu di memori.
@@ -103,7 +103,7 @@ Satu run hanya boleh dimajukan oleh satu request pada satu waktu (kolom `locked_
 | Laporan model tidak sesuai kenyataan | Hasil pesanan ditulis kode dari database di atas laporan. Kalimat model yang bertentangan disembunyikan (`report.ts`) |
 | Jawaban supplier hilang | Diulang sekali dengan kunci yang sama. Kuncinya dari tugas + supplier + isi pesanan, jadi supplier mengembalikan pesanan pertama, bukan membuat yang kedua. Kalau tetap tidak ada jawaban, statusnya "belum pasti", tetap dihitung ke budget, dan barangnya tidak dipesan ulang |
 | Server mati saat mengirim | Setelah 60 detik pesanan ditutup sebagai "belum pasti" dengan peringatan, dan tugas berjalan lagi (`closeInterrupted`) |
-| Model lambat / error / kuota habis | Timeout 17 dtk, retry 1x, lalu model cadangan. Tiga percobaan muat dalam batas 60 dtk Vercel |
+| Model lambat / error / kuota habis | Timeout 17 dtk, retry 1x, lalu model cadangan. Tiga percobaan selesai dalam 60 dtk |
 | Agen berputar terus | Batas 12 langkah dan batas token per tugas |
 | Tool error | Error dikembalikan ke model sebagai hasil, bukan crash |
 | Kuota LLM dan database habis karena pengunjung publik | Per jam: 30 tugas dan 20 toko demo per alamat jaringan, 200 tugas untuk semua. Bisa diubah lewat env. Dihitung sekali per tugas, saat model pertama kali dipanggil, disimpan di `usage_log`, dan tidak hilang saat reset. Reset data demo sendiri belum dibatasi. Alamat IP disimpan sebagai hash |
@@ -116,4 +116,4 @@ Satu run hanya boleh dimajukan oleh satu request pada satu waktu (kolom `locked_
 |---|---|---|
 | Development | Postgres 17 di homelab (Docker, hanya LAN) | `npm run dev` |
 | Test (lokal & CI) | database `kulakin_test` terpisah / service Postgres di GitHub Actions | `npm test` |
-| Production | Neon (PostgreSQL serverless) | Vercel |
+| Production | PostgreSQL 16 di VPS yang sama, hanya bisa diakses dari dalam server | https://kulakin.my.id (VPS Ubuntu 24.04, Caddy, PM2) |
