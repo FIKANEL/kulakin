@@ -12,6 +12,7 @@ Tiga ronde pemeriksaan oleh agen Claude terpisah yang tidak ikut menulis kode da
 - Jumlah produk per supplier selalu 1, barang lambat selalu terjual 0, desimal memakai titik.
 - Tiga percobaan LLM bisa melewati batas 60 detik Vercel (timeout 45 → 17 detik).
 - Laporan akhir bisa menulis "menunggu persetujuan" setelah pesanan terkirim, dan langkah rencana bisa tertinggal belum tercentang.
+- 30 Des: UI didesain ulang lagi dengan konsep rak warung, dan alur penuh diuji lagi dengan Gemini asli.
 - UI didesain ulang dengan konsep nota kontan. Ikon dan gambar bawaan template Next.js dihapus.
 - Poster, proposal, dan surat orisinalitas dibuat ulang. Tanggal mulai dikoreksi ke 17 Des, dan angka tanpa sumber dihapus.
 

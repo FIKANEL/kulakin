@@ -248,16 +248,20 @@ Komponen utama `AssistantClient`:
 - `start(goal)` → `POST /api/agent/runs` → pindah ke `/asisten?run=ID`. Nomor tugas selalu ada di alamat, jadi tombol Back, refresh, dan tab kedua menampilkan hal yang sama.
 - `follow()` adalah loop: ambil keadaan terbaru, lalu `POST /advance` selama status `running`. Kalau tidak ada langkah baru, tunggu 1,5 detik. Ref `following` mencegah dua loop berjalan bersamaan.
 - `api()` satu-satunya fungsi yang memanggil server. Semua kegagalan diubah jadi kalimat yang dimengerti pemilik toko.
+- `Plan`: kartu hijau berisi permintaan pemilik dan daftar langkah.
 - `OrderFacts`: hasil pesanan dari database, tampil di atas laporan Gemini.
-- `PendingApproval`: nota pesanan (`NotaTable` di `src/components/nota.tsx`) dengan input jumlah (`step` = kelipatan kemasan). Total dan peringatan minimum order dihitung di browser untuk tampilan saja. Server tetap memeriksa dan menghitung ulang sendiri.
+- `PendingApproval`: nota pesanan (`NotaTable` di `src/components/nota.tsx`) dengan input jumlah (`step` = kelipatan kemasan). Total dan peringatan minimum order dihitung di browser untuk tampilan saja. Server tetap memeriksa dan menghitung ulang sendiri. Total dan tombol ada di bilah yang menempel di bawah layar, jadi selalu terjangkau di HP. `useRoomForKeyboard()` menjaga bilah itu tidak tertutup papan ketik.
+- `DayGauge` (`src/components/day-gauge.tsx`): tujuh kotak per barang, satu kotak satu hari. Hijau stok sekarang, garis merah muda tambahan dari nota. Hitungannya: stok dibagi penjualan per hari. Kalau stok habis sebelum barang datang, tulisannya "Habis dulu, terisi hari ke-2".
 - `DecidedApproval`: nota yang sama dengan stempel "Terkirim", "Terkirim sebagian", "Ditolak", atau "Gagal kirim".
 - Tombol Setujui dikunci (`sending`) setelah klik pertama. Ini pengaman pertama, dan server tetap pengaman yang sebenarnya.
-- `TracePanel` (`trace.tsx`): setiap tool memakai `<details>` HTML biasa (klik untuk buka input/output). Tidak perlu library.
+- `TracePanel` (`trace.tsx`): garis waktu langkah agen. Kalimat temuannya dibuat `findings.tsx` dari hasil tool, bukan ditulis Gemini. Tautan "Data mentah" memakai `<details>` HTML biasa dan membuka nama tool, input, output, dan durasinya.
+- `ProductArt` (`src/components/product-art.tsx`): gambar barang buatan sendiri dalam SVG, satu bentuk per jenis kemasan.
 - Kalau halaman di-refresh saat tugas masih berjalan, `useEffect` memanggil `follow()` lagi. Kartu approval tidak pernah hilang karena datanya ada di database.
 
 Prinsip UI (dinilai di UI/UX 10%):
-- Tanpa emoji dan tanpa gradient. Konsepnya *nota kontan*: halaman abu kertas, biru tinta sebagai satu-satunya aksen, dan merah muda hanya untuk pesanan yang butuh persetujuan. Warna didefinisikan di `src/app/globals.css`, hurufnya Work Sans.
+- Tanpa emoji. Konsepnya *rak warung dan nota kontan*. Di Ringkasan, satu gambar di rak berarti **stok satu hari**, bukan satu barang, dan tempat kosong berarti hari tanpa stok. Hijau untuk toko, kuning label harga untuk langkah berikutnya, biru untuk keputusan, dan merah muda nota **hanya** untuk pesanan yang menunggu atau sudah diputuskan pemilik. Warna didefinisikan di `src/app/globals.css`. Hurufnya Figtree untuk teks dan angka, Sansita untuk judul (`src/app/layout.tsx`). Penjelasan satu halaman ada di `docs/CATATAN_DESAIN.md`.
 - Ikon dari satu library (Lucide).
+- Gerak hanya menjelaskan perubahan (baris nota muncul, total bergulir, cap Terkirim), di bawah 0,5 detik, dan mati kalau pengguna memilih *reduce motion*.
 - Bahasa sederhana: "Nota pesanan, menunggu persetujuan Anda", bukan "Pending action request".
 - Responsif sampai lebar HP 360 px. Aturan `.grid > * { min-width: 0 }` di `globals.css` mencegah halaman melebar ke samping.
 

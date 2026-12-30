@@ -12,7 +12,7 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 
 ![Halaman Asisten](docs/screenshots/asisten-approval.png)
 
-*Diambil 28 Des 2026 dengan Gemini asli dan data demo.*
+*Diambil 30 Des 2026 dengan Gemini asli dan data demo.*
 
 ---
 
@@ -22,7 +22,7 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 - **Nota yang menunggu persetujuan.** Pesanan tampil sebagai nota (Banyaknya, Nama barang, Harga, Jumlah). Pemilik bisa menyetujui, mengubah jumlah dulu, atau menolak. Tidak ada yang terkirim sebelum itu.
 - **Hitungan yang bisa dites.** Algoritma deterministik mencoba semua kombinasi supplier, membuang yang melanggar minimum order, lalu memilih yang paling menekan penjualan hilang minggu ini, dengan lama kirim ikut dihitung. Model bahasa tidak pernah menghitung uang.
 - **Pagar di kode, bukan di prompt.** Budget dibaca dari kalimat pemilik, bukan dari model. Laporan akhir selalu didahului hasil pesanan dari database.
-- **Jejak agen.** Setiap tool bisa dibuka: input, output, dan durasinya. Keputusan pemilik ikut tercatat di Riwayat.
+- **Jejak agen.** Tiap langkah menulis apa yang ditemukan, misalnya "7 dari 40 barang habis dalam 3 hari". Tautan **Data mentah** membuka nama tool, input, output, dan durasinya. Keputusan pemilik ikut tercatat di Riwayat.
 - **Aman dari kirim ganda.** Klaim atomik di database dan *idempotency key* di webhook, juga kalau jawaban supplier hilang di jaringan. Harga selalu dihitung ulang dari database.
 - **Toko demo per pengunjung.** Setiap orang yang masuk mendapat toko sendiri, jadi uji coba satu juri tidak mengganggu juri lain.
 
@@ -102,7 +102,7 @@ Deploy ke Vercel + Neon: lihat [docs/DEPLOY.md](docs/DEPLOY.md).
 1. Buka aplikasi, klik **Masuk ke toko demo**.
 2. **Ringkasan** menunjukkan perkiraan penjualan yang hilang kalau minggu ini tidak kulakan. Klik **Siapkan belanja stok**.
 3. Tujuan sudah terisi: `Siapkan belanja stok minggu ini, budget Rp 1.500.000.` Klik **Kerjakan**.
-4. Rencana tercentang satu per satu, dan **Jejak agen** menampilkan tool yang dipanggil.
+4. Rencana tercentang satu per satu, dan **Jejak agen** menulis apa yang ditemukan di tiap langkah. Klik **Data mentah** untuk melihat tool yang dipanggil beserta input dan output-nya.
 5. Muncul **nota pesanan**. Coba ubah **Kopi Sachet Susu jadi 0**: pesanan ke Distributor Minuman Segar jatuh di bawah minimum order, jadi tombol setuju terkunci dan alasannya tertulis. Kembalikan ke 24 untuk melanjutkan.
 6. Klik **Setujui dan kirim**. Nota distempel "Terkirim" dan agen menulis laporan.
 7. Buka **Riwayat** untuk melihat catatan kejadian.
@@ -123,7 +123,7 @@ Dirilis di bawah [MIT License](LICENSE).
 - Semua data toko, produk, penjualan, dan supplier adalah **data sintetis**. Tidak ada data pribadi nyata.
 - Belum ada layar untuk memasukkan stok dan penjualan: data toko berasal dari `src/db/seed.ts`.
 - API supplier dan WhatsApp adalah **simulasi** untuk keperluan demo.
-- Dibangun dengan Next.js, Drizzle ORM, Zod, Tailwind CSS, Lucide, dan Google Gemini API.
+- Dibangun dengan Next.js, Drizzle ORM, Zod, Tailwind CSS, Lucide, dan Google Gemini API. Huruf Figtree dan Sansita (SIL Open Font License 1.1) lewat Google Fonts. Gambar barang dibuat sendiri dengan kode, tanpa merek asli.
 - Sebagian besar kode, pengujian, dokumentasi, dan rancangan visual ditulis dengan Claude (Anthropic) berdasarkan arahan dan keputusan tim. Rinciannya di [docs/AI_USAGE_LOG.md](docs/AI_USAGE_LOG.md).
 - Dibuat oleh tim Duo Trio untuk Tech League 2026 yang diselenggarakan oleh GDGoC IPB.
 - Panduan memahami kode untuk tim: [docs/BELAJAR_KODE.md](docs/BELAJAR_KODE.md).

@@ -20,6 +20,8 @@ Langkah yang butuh login akun (Neon, Vercel) harus dilakukan pemilik akun.
    - `AUTH_SECRET` = string acak baru minimal 16 karakter (jangan sama dengan lokal)
    - opsional: `DEMO_LOGINS_PER_HOUR`, `AGENT_RUNS_PER_HOUR`, `AGENT_RUNS_PER_HOUR_TOTAL`, `GEMINI_FALLBACK_MODEL`, `GEMINI_FALLBACK_API_KEY`
 3. Deploy. Buka URL, lalu klik **Masuk ke toko demo**.
+4. **Settings → Functions → Function Regions: pilih Singapore (`sin1`)**, simpan, lalu Redeploy. Bawaannya Washington, jauh dari database, sehingga setiap halaman lambat.
+5. Kuota gratis Gemini bisa menolak kalau beberapa orang mencoba bersamaan (kode 429, tercatat di `LLM_EVAL.md`). Sebelum penjurian, aktifkan billing di Google AI Studio, atau isi `GEMINI_FALLBACK_API_KEY` dengan key dari project lain.
 
 ## 3. Cek sebelum submit (dari browser incognito, seperti juri)
 - [ ] Masuk ke toko demo berhasil, juga dari dua perangkat sekaligus
