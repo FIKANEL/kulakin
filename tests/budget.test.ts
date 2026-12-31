@@ -27,6 +27,7 @@ describe("ownerBudget", () => {
     ["budget Rp 0", 0],
     ["budget Rp -500.000", 0],
     ["budget Rp 900.000.000.000", 100_000_000],
+    ["Stok tanggal 01.01.2027, budget 1 juta", 1_000_000],
   ])("reads: %s", (goal, expected) => expect(ownerBudget(goal)).toBe(expected));
 
   // Unclear on purpose: guessing here once let the agent spend five times what the owner meant.
@@ -50,6 +51,11 @@ describe("ownerBudget", () => {
     "Belanja stok, saya masih punya utang Rp 2.000.000",
     "Uang kas Rp 5.000.000, pakai 20% saja",
     "Sisakan 1.500.000 dari kas",
+    "budget 1.5.2jt",
+    "budget 1,5,5jt",
+    "budget Rp 1.500.00",
+    "budget Rp 1.500,000",
+    "budget 1.500.000,50",
   ])("asks: %s", (goal) => expect(ownerBudget(goal)).toBeNull());
 });
 
