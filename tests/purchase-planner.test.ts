@@ -97,6 +97,25 @@ describe("planPurchase", () => {
     expect(d.lines.every((l) => l.supplierName === "Murah")).toBe(true);
   });
 
+  it("explains when no supplier stocks the goods that need buying", () => {
+    const empty = planPurchase({ products, offers: [], budget: 5_000_000 });
+    expect(empty.lines).toHaveLength(0);
+    expect(empty.note).not.toMatch(/Infinity|∞|Rp 0/);
+    expect(empty.note).toMatch(/tidak ada supplier yang menyediakan stok/);
+    const out = planPurchase({ products, offers: offers.map((o) => ({ ...o, inStock: false })), budget: 5_000_000 });
+    expect(out.lines).toHaveLength(0);
+    expect(out.note).not.toMatch(/Infinity|∞|Rp 0/);
+    expect(out.note).toMatch(/tidak ada supplier yang menyediakan stok/);
+  });
+
+  it("explains when offers exist only for products that are not needed", () => {
+    const onlyOther = offers.filter((o) => o.productId !== 1);
+    const d = planPurchase({ products, offers: onlyOther, budget: 5_000_000, onlyProductIds: [1] });
+    expect(d.lines).toHaveLength(0);
+    expect(d.note).not.toMatch(/Infinity|∞|Rp 0/);
+    expect(d.note).toMatch(/tidak ada supplier yang menyediakan stok/);
+  });
+
   it("goods that arrive late do not save the sales of the days before", () => {
     const p = [{ ...products[0], qty: 0, incomingQty: 0, avgWeeklySales: 70, sellPrice: 1000 }];
     expect(lostSalesNext7Days(p, new Map())).toBe(70_000);
