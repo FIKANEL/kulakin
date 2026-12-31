@@ -2,17 +2,21 @@
 
 // The space does not break, so "Rp" never ends a line without its number.
 export function rupiah(n: number): string {
+  if (!Number.isFinite(n)) return "-";
   return "Rp\u00a0" + Math.round(n).toLocaleString("id-ID");
 }
 
 // Indonesian number: 209,8 and 1.500.
 export function angka(n: number, digits = 1): string {
+  if (!Number.isFinite(n)) return "-";
   return n.toLocaleString("id-ID", { maximumFractionDigits: digits });
 }
 
 // Stock that lasts very long: one sale more or less would swing the number, so no false precision.
 export function daysText(days: number | null): string {
-  return days === null ? "-" : days > 90 ? "> 90 hari" : `${angka(days)} hari`;
+  if (days === null || !Number.isFinite(days)) return "-";
+  const safe = Math.max(0, days);
+  return safe > 90 ? "> 90 hari" : `${angka(safe)} hari`;
 }
 
 // Today's date in WIB as YYYY-MM-DD.
