@@ -8,7 +8,7 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 >
 > **Tim Duo Trio:** M. Fikkan El Haq (ketua) dan Muhammad Rifat Fawaz, D4 Manajemen Informatika, Universitas Negeri Surabaya
 >
-> Demo: `https://<isi-url-vercel>` · Video: `<isi-link>`
+> Demo: https://kulakin.my.id · Video: `<isi-link>`
 
 ![Halaman Asisten](docs/screenshots/asisten-approval.png)
 
@@ -41,7 +41,7 @@ Pemilik toko cukup menulis tujuan seperti *"Siapkan belanja stok minggu ini, bud
 | Validasi | zod | 4.6.7 | MIT |
 | Test | vitest | 5.1.2 | MIT |
 | Database | PostgreSQL | 17 | PostgreSQL License |
-| Hosting | Vercel (app), Neon (database) | - | layanan |
+| Hosting | Vercel (app), Neon (database PostgreSQL, region Singapore) | - | layanan |
 
 Model default: `gemini-3.5-flash-lite` (bisa diganti lewat `GEMINI_MODEL`). Arsitektur lengkap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Alur agen: [docs/AGENT_FLOW.md](docs/AGENT_FLOW.md).
 
@@ -95,7 +95,7 @@ npm run typecheck
 npm run build
 ```
 
-Deploy ke Vercel + Neon: lihat [docs/DEPLOY.md](docs/DEPLOY.md).
+Deploy ke Vercel + Neon: lihat [docs/DEPLOY.md](docs/DEPLOY.md). Aplikasi live di https://kulakin.my.id.
 
 ## Usage Example
 
