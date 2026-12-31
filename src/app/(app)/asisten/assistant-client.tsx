@@ -28,16 +28,30 @@ type UrgentItem = { id: number; name: string; qty: number; unit: string; days: n
 const rp = (text: string) => text.replace(/(Rp\.?) (?=\d)/g, "$1\u00a0");
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const API_TIMEOUT_MS = 65_000;
 
 class Offline extends Error {}
 
 // One place that talks to the API, so every failure becomes a sentence the owner understands.
 async function api<T>(url: string, body?: unknown): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(url, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    res = await fetch(
+      url,
+      body === undefined
+        ? { signal: controller.signal }
+        : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: controller.signal },
+    );
   } catch {
-    throw new Offline("Koneksi terputus. Cek internet Anda, lalu coba lagi.");
+    throw new Offline(
+      controller.signal.aborted
+        ? "Koneksi terlalu lama tidak merespons. Cek internet Anda, lalu coba lagi."
+        : "Koneksi terputus. Cek internet Anda, lalu coba lagi.",
+    );
+  } finally {
+    clearTimeout(timer);
   }
   const data = await res.json().catch(() => null);
   if (res.ok && data) return data as T;
@@ -384,6 +398,7 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unsure, setUnsure] = useState(false); // the answer to a decision got lost: it may have been carried out
+  const [checking, setChecking] = useState(false);
   const box = useRef<HTMLElement>(null);
 
   // The decision is the one thing the owner must not miss, also on a phone or with a screen reader.
@@ -431,6 +446,8 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
 
   // Asks the server what happened to the lost decision before the owner may decide again.
   async function checkAgain() {
+    if (checking) return;
+    setChecking(true);
     try {
       const now = await api<RunState>(`/api/agent/runs/${runId}`);
       if (now.approvals.find((a) => a.id === card.id)?.status !== "pending") return void (await onDecided());
@@ -438,6 +455,8 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
       setError("Pilihan Anda tadi belum sampai. Belum ada yang dikirim, silakan ulangi.");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
     }
   }
 
@@ -502,8 +521,8 @@ function PendingApproval({ card, runId, stock, lastTry, onDecided }: { card: App
         {unsure ? (
           <div className="pt-2">
             <p className="mb-2 text-[15px]">Pilihan Anda mungkin sudah sampai. Cek dulu sebelum memutuskan lagi.</p>
-            <button onClick={() => void checkAgain()} className={`${primaryButton} w-full sm:w-auto`}>
-              Cek hasilnya
+            <button onClick={() => void checkAgain()} disabled={checking} className={`${primaryButton} w-full sm:w-auto`}>
+              {checking ? "Mengecek…" : "Cek hasilnya"}
             </button>
           </div>
         ) : rejecting ? (
