@@ -5,6 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getTool, pricePoItems, sameItems, type OrderItem } from "./tools";
+import { limitInNote } from "@/lib/budget";
 import { rupiah } from "@/lib/format";
 import { addStep, toolError } from "./runner";
 
@@ -87,10 +88,14 @@ export async function decideAction(requestId: number, userId: number, storeId: n
 
   let output: unknown;
   if (d.decision === "reject") {
+    // "Paling Rp 1.000.000": say exactly what to do. Left to itself the model sometimes closed the task instead.
+    const limit = limitInNote(d.note ?? "");
     output = {
       rejected: true,
       note: d.note || "Pemilik menolak tanpa alasan.",
-      instruction: d.note
+      instruction: limit !== null && limit < total
+        ? `Aksi ini TIDAK dijalankan. Pemilik menurunkan batas uangnya menjadi ${rupiah(limit)}. Jangan tutup tugas dulu: sekarang panggil draft_purchase_order dengan budget ${limit}, keluarkan barang yang tidak dimau pemilik, lalu ajukan SATU nota baru dari hasilnya. Kalau draft-nya kosong, sampaikan isi note dan tutup tugas.`
+        : d.note
         ? "Aksi ini TIDAK dijalankan. Kalau catatan pemilik meminta perubahan, ajukan SATU nota baru: salin items dari pengajuan tadi, ubah HANYA barang yang disebut pemilik persis seperti catatannya (barang yang tidak dimau dihapus, 'cukup 5' berarti qty 5), dan biarkan barang lain apa adanya. Jangan memanggil draft_purchase_order, kecuali pemilik meminta total yang lebih kecil. Kalau catatannya hanya membatalkan, tutup tugas."
         : "Aksi ini TIDAK dijalankan. Jangan ajukan lagi, tutup tugas.",
     };

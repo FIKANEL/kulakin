@@ -117,6 +117,9 @@ describe.skipIf(!process.env.DATABASE_URL)("guards against a wrong model", async
       const req = (await requests()).at(-1)!;
       await decideAction(req.id, ids.userId, ids.storeId, { decision: "reject", note }, server.baseUrl);
       expect((await budgetOf(run.id)).left).toBe(left);
+      // A lower limit also tells the model to plan again; it used to close the task instead.
+      const answer = (await db.select().from(s.agentSteps).where(and(eq(s.agentSteps.runId, run.id), eq(s.agentSteps.toolName, "submit_purchase_order"), eq(s.agentSteps.kind, "tool_result")))).at(-1);
+      expect(JSON.stringify(answer?.payload).includes("draft_purchase_order dengan budget 1000000")).toBe(left === 1_000_000);
       await db.update(s.agentRuns).set({ status: "completed" }).where(eq(s.agentRuns.id, run.id));
     }
   });
