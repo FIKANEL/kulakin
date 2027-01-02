@@ -29,16 +29,27 @@ function readAmounts(source: string) {
 
   const found: { amount: number; before: string }[] = [];
   let rest = text;
+  let malformed = false;
   for (const m of text.matchAll(AMOUNT)) {
     const [whole, minus1, rp, minus2, digits, unit] = m;
     const grouped = /^\d{1,3}([.,]\d{3})+$/.test(digits) && (!unit || UNIT[unit] === 1_000); // "1.500rb" is 1.5 million
     const n = grouped ? Number(digits.replace(/[.,]/g, "")) : Number(digits.replace(",", "."));
     if (!rp && !unit && n < 10_000) continue;
-    const before = text.slice(0, m.index).split(/[,;!?\n]|\.\s/).at(-1)!;
+    const start = m.index!;
+    const end = start + whole.length;
+    if (
+      /\d[.,]$/.test(text.slice(0, start)) ||
+      /^[.,]\d/.test(text.slice(end)) ||
+      (digits.includes(".") && digits.includes(","))
+    ) {
+      malformed = true;
+      continue;
+    }
+    const before = text.slice(0, start).split(/[,;!?\n]|\.\s/).at(-1)!;
     found.push({ amount: Math.round(n * (unit ? UNIT[unit] : 1)) * (minus1 || minus2 ? -1 : 1), before });
     rest = rest.replace(whole, " ");
   }
-  return { text, found, unclear: LEFTOVER.test(rest) || /\d\s*(-|sampai|s\/d)\s*\d/.test(text) };
+  return { text, found, unclear: malformed || LEFTOVER.test(rest) || /\d\s*(-|sampai|s\/d)\s*\d/.test(text) };
 }
 
 /** The owner's budget in Rupiah, or null when it is missing or unclear. */

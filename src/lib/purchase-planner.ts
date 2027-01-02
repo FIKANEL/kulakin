@@ -188,12 +188,19 @@ function emptyReason(input: { products: PlannerProduct[]; onlyProductIds?: numbe
   const only = input.onlyProductIds?.length ? input.products.filter((p) => input.onlyProductIds!.includes(p.productId)) : null;
   if (only?.length === 0) return "Barang yang diminta tidak ada di daftar toko ini.";
   if (needs.length === 0) return only ? `Stok ${only.map((p) => p.name).join(", ")} masih cukup untuk target ini.` : "Stok semua barang masih cukup, tidak perlu belanja.";
+  const neededIds = new Set(needs.map((n) => n.product.productId));
+  const relevantOffers = offers.filter((o) => neededIds.has(o.productId));
+  if (relevantOffers.length === 0) {
+    return "Saat ini tidak ada supplier yang menyediakan stok untuk barang yang dibutuhkan.";
+  }
   // What the needs would cost at the cheapest offers. Below every minimum order: more budget would not help.
   const cost = needs.reduce((sum, n) => {
-    const packs = offers.filter((o) => o.productId === n.product.productId).map((o) => Math.ceil(n.qty / o.packSize) * o.packSize * o.unitCost);
+    const packs = relevantOffers
+      .filter((o) => o.productId === n.product.productId)
+      .map((o) => Math.ceil(n.qty / o.packSize) * o.packSize * o.unitCost);
     return packs.length ? sum + Math.min(...packs) : sum;
   }, 0);
-  const lowestMinimum = Math.min(...offers.map((o) => o.minOrder));
+  const lowestMinimum = Math.min(...relevantOffers.map((o) => o.minOrder));
   if (cost < lowestMinimum && budget >= cost) return `Kebutuhan barang ini hanya sekitar ${rupiah(cost)}, belum mencapai minimum order supplier (paling rendah ${rupiah(lowestMinimum)}). Tambahkan barang lain supaya bisa dipesan.`;
   return "Budget ini belum mencapai minimum order supplier mana pun.";
 }
