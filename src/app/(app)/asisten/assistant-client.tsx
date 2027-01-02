@@ -37,6 +37,7 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   let res: Response;
+  let data;
   try {
     res = await fetch(
       url,
@@ -44,6 +45,11 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
         ? { signal: controller.signal }
         : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: controller.signal },
     );
+    // Read inside the time limit: an answer that stops halfway is a lost connection, other unreadable text is a server error.
+    data = await res.json().catch((e) => {
+      if (e instanceof SyntaxError) return null;
+      throw e;
+    });
   } catch {
     throw new Offline(
       controller.signal.aborted
@@ -53,7 +59,6 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
   } finally {
     clearTimeout(timer);
   }
-  const data = await res.json().catch(() => null);
   if (res.ok && data) return data as T;
   if (data?.alreadyDecided) return data as T;
   if (res.status === 404) throw new Error("Tugas ini sudah tidak ada. Mungkin data demo baru direset dari tab lain.");
