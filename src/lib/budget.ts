@@ -19,6 +19,7 @@ function readAmounts(source: string) {
   const text = source
     .toLowerCase()
     .replace(/\brp\.?\s*\d{1,3}( \d{3})+\b/g, (m) => m.replace(/ (?=\d{3})/g, "."))
+    .replace(/(\d{1,3}(?:([.,])\d{3})+)(?!\2)[.,]00(?!\d)/g, "$1") // "1.500.000,00" is the formal way to write it
     .replace(/\+?\b(62|0)8[\d\s-]{7,}/g, " ") // phone numbers
     .replace(/\bse(juta|ribu|puluh|ratus)/g, "satu $1")
     .replace(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s+(setengah\s+)?(ratus\s+|puluh\s+)?(ribu|juta)/g, (_, w, half, tens, unit) => {
@@ -41,10 +42,7 @@ function readAmounts(source: string) {
       /\d[.,]$/.test(text.slice(0, start)) ||
       /^[.,]\d/.test(text.slice(end)) ||
       (digits.includes(".") && digits.includes(","))
-    ) {
-      malformed = true;
-      continue;
-    }
+    ) malformed = true; // still counted below: a limit in a note and the report check must not lose it
     const before = text.slice(0, start).split(/[,;!?\n]|\.\s/).at(-1)!;
     found.push({ amount: Math.round(n * (unit ? UNIT[unit] : 1)) * (minus1 || minus2 ? -1 : 1), before });
     rest = rest.replace(whole, " ");

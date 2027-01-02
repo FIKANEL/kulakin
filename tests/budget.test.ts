@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { limitInNote, ownerBudget } from "@/lib/budget";
+import { amountsIn, limitInNote, ownerBudget } from "@/lib/budget";
 
 describe("ownerBudget", () => {
   it.each([
@@ -28,6 +28,7 @@ describe("ownerBudget", () => {
     ["budget Rp -500.000", 0],
     ["budget Rp 900.000.000.000", 100_000_000],
     ["Stok tanggal 01.01.2027, budget 1 juta", 1_000_000],
+    ["budget Rp 1.500.000,00", 1_500_000],
   ])("reads: %s", (goal, expected) => expect(ownerBudget(goal)).toBe(expected));
 
   // Unclear on purpose: guessing here once let the agent spend five times what the owner meant.
@@ -69,4 +70,12 @@ describe("limitInNote: a refusal note can lower the budget", () => {
     ["kopi maksimal 50 ribu", null],
     ["Minyak goreng cukup 6", null],
   ])("%s", (note, expected) => expect(limitInNote(note)).toBe(expected));
+});
+
+describe("amounts written with cents", () => {
+  it("keeps the limit in a refusal note", () => {
+    expect(limitInNote("maksimal Rp 1.000.000,00")).toBe(1_000_000);
+    expect(limitInNote("maksimal Rp 1.000.000,50")).toBe(1_000_000);
+  });
+  it("keeps the amount for the report check", () => expect(amountsIn("total Rp 9.999.999,00")).toEqual([9_999_999]));
 });
